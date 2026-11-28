@@ -170,14 +170,14 @@
     }
 
     html input[type=checkbox]:not([hidden]):not(.sw input):checked {
-      background: hsl(152, 68%, 38%) !important;
-      border-color: hsl(152, 72%, 55%) !important
+      background: color-mix(in srgb, var(--accent) 78%, #000) linear-gradient(90deg, color-mix(in srgb, var(--accent) 62%, #000), var(--accent)) !important;
+      border-color: var(--accent) !important
     }
 
     html input[type=checkbox]:not([hidden]):not(.sw input):checked::before {
       transform: translateX(18px);
       background: #fff !important;
-      box-shadow: 0 0 6px hsl(152, 72%, 55%)
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, .42), 0 0 6px color-mix(in srgb, var(--accent) 75%, transparent)
     }
 
     html input[type=checkbox]:not([hidden]):not(.sw input):disabled {
@@ -1120,6 +1120,18 @@
     #cardinfo .modal {
       z-index: 7800;
       align-items: center
+    }
+
+    #cardinfo .modal.info-pop {
+      pointer-events: none;
+      background: rgba(2, 6, 14, .28);
+      backdrop-filter: none
+    }
+
+    #cardinfo .modal.info-pop .ci,
+    #cardinfo .modal.info-pop .cidual {
+      pointer-events: auto;
+      cursor: pointer
     }
 
     .ci {
@@ -3131,7 +3143,8 @@
 
     .sw input:checked+.knob::after {
       left: 21px;
-      background: #fff
+      background: #fff;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, .35)
     }
 
     .seats {
@@ -3939,8 +3952,11 @@
       box-shadow: 0 0 24px rgba(70, 224, 160, .4);
       padding: 12px 20px;
       display: flex;
-      gap: 16px;
+      gap: 6px 16px;
+      flex-wrap: wrap;
+      justify-content: center;
       align-items: center;
+      max-width: calc(100vw / var(--uz) - 24px);
       z-index: 25;
       border-radius: 4px
     }
@@ -4156,7 +4172,8 @@
         z-index: 3;
         margin: 0;
         width: max-content;
-        max-width: calc(92vw / var(--uz));
+        max-width: calc(100% - 16px);
+        row-gap: 4px;
         background: rgba(5, 11, 23, .92);
         padding: 4px 12px;
         border-radius: 4px;
@@ -4223,11 +4240,25 @@
         bottom: 12px
       }
 
+      .pickbar {
+        left: calc((100% - 390px) / 2);
+        max-width: calc(100% - 390px - 24px)
+      }
+
+      body.hide-side .pickbar {
+        left: 50%;
+        max-width: calc(100% - 24px)
+      }
+
       body.picking .pickbar {
         padding: 7px 14px;
-        gap: 10px;
+        gap: 6px 10px;
         width: max-content;
-        max-width: calc(92vw / var(--uz))
+        max-width: calc(100% - 390px - 24px)
+      }
+
+      body.hide-side.picking .pickbar {
+        max-width: calc(100% - 24px)
       }
 
       body.picking-me #table .pl.me.target {
@@ -7280,11 +7311,12 @@
       const c = (S.roster || []).find(x => x.name === p.char);
       const box = $("#cardinfo"); box.textContent = "";
       if (!c) return;
+      const closeCard = ev => { ev.stopPropagation(); if (window.armClickGuard) armClickGuard(ev.clientX, ev.clientY); box.textContent = ""; };
       if (p.disguise && !p.dg_flip && (!p.flipped || p.disguise_kind === "disguise")) {
         const d = (S.roster || []).find(x => x.name === p.disguise);
         if (d) {
           const stt = [`體力 ${p.hp}/${p.maxhp}`, `手牌 ${p.hand_n}`]; if (p.role !== "?" && p.role !== "無") stt.push(p.role);
-          box.append(h("div", { class: "modal", onclick: () => { box.textContent = ""; } }, h("div", { class: "cidual", style: { display: "flex", gap: "14px", flexWrap: "wrap", justifyContent: "center", maxHeight: "calc(92vh / var(--uz))", overflow: "auto" } },
+          box.append(h("div", { class: "modal info-pop" }, h("div", { class: "cidual", onclick: closeCard, style: { display: "flex", gap: "14px", flexWrap: "wrap", justifyContent: "center", maxHeight: "calc(92vh / var(--uz))", overflow: "auto" } },
             charBody(d, p.disguise_kind === "alias" ? `化身為 · 這回合擁有他的技能` : `偽裝成 · 這回合擁有他的技能`, p.disguise_kind === "alias" ? "🌀 化身為" : "🎭 偽裝成"), charBody(c, `原本的武將 · 體力上限 ${c.maxhp} · 目前: ${stt.join(" / ")}`, "原本的武將", p))));
           return;
         }
@@ -7292,11 +7324,11 @@
       const st = [`體力 ${p.hp}/${p.maxhp}`, `手牌 ${p.hand_n}`];
       if (p.role !== "?" && p.role !== "無") st.push(p.role);
       if (p.chained) st.push("橫置"); if (p.disguise && p.disguise_kind === "disguise" ? p.dg_flip : p.flipped) st.push("翻面"); if (!p.alive) st.push("已陣亡");
-      const body = h("div", { class: "ci char" }, c.img ? h("img", { src: gi(c.img) }) : "",
+      const body = h("div", { class: "ci char", onclick: closeCard }, c.img ? h("img", { src: gi(c.img) }) : "",
         h("div", {}, h("h3", { text: `${c.faction} ${c.name}` }), h("div", { class: "meta", text: `體力上限 ${c.maxhp} · 目前: ${st.join(" / ")}` }),
           c.skills.map((s, i) => h("p", { class: "sk", text: /^\d+[.、]/.test(s) || c.skills.length < 2 ? s : (i + 1) + ". " + s })),
           ...borrowNodes(p)));
-      box.append(h("div", { class: "modal", onclick: () => { box.textContent = ""; } }, body));
+      box.append(h("div", { class: "modal info-pop" }, body));
     }
     function syncSpeed(snap) {   // 房客也看得到目前的每步延遲 (房主設定的),但不能調
       if (snap.is_host || snap.speed == null) return;
@@ -7304,9 +7336,9 @@
     }
     function showCardInfo(c) {
       const box = $("#cardinfo"); box.textContent = "";
-      const body = h("div", { class: "ci" }, c.img ? bigImg(c) : "",
+      const body = h("div", { class: "ci", onclick: ev => { ev.stopPropagation(); if (window.armClickGuard) armClickGuard(ev.clientX, ev.clientY); box.textContent = ""; } }, c.img ? bigImg(c) : "",
         h("div", {}, h("h3", { text: c.text || c.color + c.name }), h("p", { text: c.desc })));
-      box.append(h("div", { class: "modal", onclick: () => { box.textContent = ""; } }, body));
+      box.append(h("div", { class: "modal info-pop" }, body));
     }
     function eqEl(c, lab, judge, pick, passThrough) {   // pick: 丁奉等「選一件裝備」時,可選的裝備發光、直接點; passThrough: 選目標模式下點擊裝備改為選玩家
       const e = h("div", { class: "eq" + (judge ? " jd" : "") + (pick ? " pk" : ""), title: pick ? "點擊選擇這件裝備" : (passThrough ? "點擊選擇這位玩家" : (c.text || c.name)), onclick: (passThrough && !pick) ? null : ev => { ev.stopPropagation(); if (pick) pick(); else if (c.desc) showCardInfo(c); } });
@@ -7703,9 +7735,14 @@
         if (o && j && o.card && o.card.name === "殺" && o.target) { S.afterJiu = { group: String(o.group), tgt: JSON.stringify(o.target), old: id, t: Date.now() }; S.jiuOn = false; choice = [j.i]; }
       }
       S.submittingId = id;
+      if (window.armClickGuard) armClickGuard();
       if (S.pendId === id) {
         document.querySelectorAll("#modal .dlg button, #modal .pickbar button").forEach(b => { b.disabled = true; });
         document.querySelectorAll("#modal .card.ok").forEach(c => { c.style.pointerEvents = "none"; c.dataset.submitting = "1"; });
+      }
+      if (pd && pd.id === id) {
+        document.querySelectorAll("#bar button").forEach(b => { b.disabled = true; });
+        document.querySelectorAll("#hand .card.ok").forEach(c => { c.style.pointerEvents = "none"; });
       }
       S.picked = null; S.multi = new Set(); S.tgtPick = null;
       try {
@@ -7739,7 +7776,8 @@
       const H = $("#hand"), B = $("#bar"), WB = $("#waitbar"), bot = $("#bottom"), wasOpen = bot.classList.contains("open"); H.textContent = ""; B.textContent = ""; WB.style.display = "none";
       bot.classList.toggle("spec", !me);
       const keepHandOpen = !S.tgtPick || (S.tgtPick.opts && S.tgtPick.opts[0] && S.tgtPick.opts[0].card && S.tgtPick.opts[0].card.name === "丈八蛇矛-雙牌當殺");
-      const nowOpen = !!(me && snap.pending && snap.pending.kind === "act" && keepHandOpen);
+      const inFlight = !!(snap.pending && S.submittingId === snap.pending.id);
+      const nowOpen = !!(me && snap.pending && snap.pending.kind === "act" && keepHandOpen && !inFlight);
       bot.classList.toggle("open", nowOpen);
       if (wasOpen !== nowOpen && S.snap === snap) { S.tableKey = null; renderTable(snap); }
       if (!me) { B.append(h("span", { class: "meta", text: "觀戰模式: 可在左上調整速度、暫停、單步;右側 AI 思考可看每個決定的理由。" })); return; }
@@ -7812,7 +7850,7 @@
               B.append(h("button", { class: "primary", text: `選自己 (P${meIdx})`, onclick: () => tpClick(tp, meIdx, pend) }));
             }
           }
-          B.append(h("button", { text: "取消", onclick: () => { S.tgtPick = null; S.picked = null; S.handKey = null; redraw(); } }));
+          B.append(h("button", { text: "取消", onclick: ev => { if (window.armClickGuard) armClickGuard(ev.clientX, ev.clientY); S.tgtPick = null; S.picked = null; S.handKey = null; redraw(); } }));
           syncActCountdown(snap);
           return;
         }
@@ -7899,7 +7937,7 @@
           const meIdx = S.snap.viewer;
           pb.append(h("button", { class: "primary", text: `選自己 (P${meIdx})`, onclick: () => { const o = opts.find(x => x.target && x.target.idx === meIdx); S.tgtPick = null; if (o) submit(pend.id, [o.i]); } }));
         }
-        pb.append(h("button", { text: "取消", style: { marginLeft: "12px" }, onclick: () => { S.tgtPick = null; S.pendId = 0; S.modalOpen = null; renderPrompt(S.snap); renderTable(S.snap); } }));
+        pb.append(h("button", { text: "取消", style: { marginLeft: "12px" }, onclick: ev => { if (window.armClickGuard) armClickGuard(ev.clientX, ev.clientY); S.tgtPick = null; S.pendId = 0; S.modalOpen = null; renderPrompt(S.snap); renderTable(S.snap); } }));
         M.append(pb);
         renderTable(S.snap);
       };
@@ -7910,7 +7948,7 @@
           M.textContent = "";   // 同一張牌有多種用法: 第二步先選用法,第三步再點玩家
           const sb = h("div", { class: "opts" });
           subs.forEach(opts => sb.append(h("button", { text: opts[0].gl, onclick: () => pickTarget(opts, opts[0]) })));
-          sb.append(h("button", { text: "取消", style: { marginLeft: "12px" }, onclick: () => { S.tgtPick = null; S.pendId = 0; S.modalOpen = null; renderPrompt(S.snap); } }));
+          sb.append(h("button", { text: "取消", style: { marginLeft: "12px" }, onclick: ev => { if (window.armClickGuard) armClickGuard(ev.clientX, ev.clientY); S.tgtPick = null; S.pendId = 0; S.modalOpen = null; renderPrompt(S.snap); } }));
           M.append(h("div", { class: "modal soft" }, h("div", { class: "dlg" }, h("h3", { text: o0.card ? (o0.card.text || o0.card.name) + ": 選擇用法" : "選擇用法" }), sb)));
         };
         const el = o0.card ? cardEl(o0.card, "ok", act) : h("button", { text: o0.gl, onclick: act });
@@ -9242,16 +9280,39 @@
     /* 左上角的牌詳細資訊: 點空白處、或滑鼠不在任何牌上 (例如那張牌被重畫掉了) 就收起 */
     document.addEventListener("click", () => { $("#prev").style.display = "none"; }, true);
     document.addEventListener("mousemove", e => { const P = $("#prev"); if (P.style.display === "block" && !(e.target.closest && e.target.closest(".hasprev"))) P.style.display = "none"; });
-    /* 桌面滑鼠單擊保護: 避免滑鼠按下時取得 focus 外框或浮窗關閉吃掉第一次 click */
+    /* 桌面滑鼠單擊保護 + 說明浮層無感關閉 + 防收合後點擊穿透 */
+    function armClickGuard(x, y) {
+      const gx = x != null ? x : (S.lastPtr ? S.lastPtr.x : null);
+      const gy = y != null ? y : (S.lastPtr ? S.lastPtr.y : null);
+      if (gx == null || gy == null) return;
+      S.clickGuard = { x: gx, y: gy, t: performance.now() };
+    }
     (() => {
       const ACT_SEL = ".modal button, #cardinfo button, #rooms button, #modal .dlg button, #modal .pickbar button, #modal .card.ok, #modal2 .dlg button, #bar button, #hand .card.ok, #center .rematch, #center .ngb button, .seatask button, .pk button, #top button, #tabs button, #mnav button, #gset button, #table .pl.target, .modal.soft .dlg h3";
+      const PASS_GUARD_SEL = "#hand, #table .pl .ph, #table .eq, #center .pile";
+      const shouldEatPassThrough = e => {
+        const g = S.clickGuard;
+        if (!g || performance.now() - g.t >= 380 || Math.hypot(e.clientX - g.x, e.clientY - g.y) > 34) return false;
+        const t = e.target;
+        if (!t || !t.closest || t.closest("#bar, #modal, #modal2, #cardinfo")) return false;
+        return !!t.closest(PASS_GUARD_SEL);
+      };
+      const dismissInfoPop = e => {
+        const pop = $("#cardinfo .modal.info-pop");
+        if (pop && (!e.target || !e.target.closest || !e.target.closest("#cardinfo .ci, #cardinfo .cidual"))) {
+          $("#cardinfo").textContent = "";
+        }
+      };
       const hideTips = () => {
         const p = $("#prev"); if (p) p.style.display = "none";
         const s = $("#shtip"); if (s) s.style.display = "none";
       };
       let arm = null, rel = null, synthEl = null, synthAt = 0;
       document.addEventListener("mousedown", e => {
+        if (e.button === 0) S.lastPtr = { x: e.clientX, y: e.clientY };
         if (e.button !== 0) return;
+        if (shouldEatPassThrough(e)) { arm = null; e.stopImmediatePropagation(); e.preventDefault(); return; }
+        dismissInfoPop(e);
         const el = e.target && e.target.closest && e.target.closest(ACT_SEL);
         if (!el || el.disabled) return;
         hideTips();
@@ -9261,6 +9322,9 @@
       }, true);
       document.addEventListener("pointerdown", e => {
         rel = null;
+        if (e.pointerType !== "touch" && e.button === 0) S.lastPtr = { x: e.clientX, y: e.clientY };
+        if (e.pointerType !== "touch" && e.button === 0 && shouldEatPassThrough(e)) { arm = null; e.stopImmediatePropagation(); e.preventDefault(); return; }
+        dismissInfoPop(e);
         if (e.pointerType === "touch" || e.button !== 0) { arm = null; return; }
         const el = e.target && e.target.closest && e.target.closest(ACT_SEL);
         if (!el || el.disabled) { arm = null; return; }
@@ -9268,6 +9332,7 @@
         arm = { el, txt: (el.textContent || "").trim(), idx: el.dataset ? el.dataset.idx : null, opt: el.dataset ? el.dataset.i : null, x: e.clientX, y: e.clientY, t: performance.now(), clicked: false };
       }, true);
       document.addEventListener("click", e => {
+        if (shouldEatPassThrough(e)) { arm = null; e.stopImmediatePropagation(); e.preventDefault(); return; }
         if (synthEl && (e.target === synthEl || synthEl.contains(e.target)) && performance.now() - synthAt < 80) {
           if (e.isTrusted) { e.stopImmediatePropagation(); e.preventDefault(); }
           return;
@@ -9295,7 +9360,7 @@
         a.tgt = tgt; rel = a;
         setTimeout(() => {
           if (rel === a) rel = null;
-          if (a.clicked || !a.tgt.isConnected || a.tgt.disabled || (a.tgt.dataset && a.tgt.dataset.submitting) || (S.submittingId && a.tgt.closest("#modal"))) return;
+          if (a.clicked || !a.tgt.isConnected || a.tgt.disabled || (a.tgt.dataset && a.tgt.dataset.submitting) || (S.submittingId && (a.tgt.closest("#modal") || a.tgt.closest("#bar")))) return;
           synthEl = a.tgt; synthAt = performance.now();
           a.tgt.click();
         }, 0);
@@ -9428,11 +9493,12 @@
         S.prof = p;
         if (window._syncDevBtn) window._syncDevBtn();
         if (p.rank_note) showRankNote(p.rank_note);
-        const pk = JSON.stringify([p.rank, p.pres, p.avatar, p.sel, p.rp, p.rp_next, p.games, p.wins, p.dev, myNick()]);
+        const hasAv = typeof window.avEl === "function";
+        const pk = JSON.stringify([p.rank, p.pres, p.avatar, p.sel, p.rp, p.rp_next, p.games, p.wins, p.dev, myNick(), hasAv]);
         if (pk === profKey) return p;
-        profKey = pk;
         const b = $("#bProf"); S.lvTxt = p.rank; S.presN = p.pres || 0; b.textContent = ""; b.append(...profChips(), "  " + (myNick() || ""));
-        b.prepend(avEl(p.avatar, { fr: p.sel && p.sel.frame, fx: p.sel && p.sel.fx }, { class: "av" }));
+        if (hasAv) b.prepend(avEl(p.avatar, { fr: p.sel && p.sel.frame, fx: p.sel && p.sel.fx }, { class: "av" }));
+        profKey = pk;
         if (window.SGS_COS) SGS_COS.onProfile(p);
         b.title = `段位 ${p.rank} · 積分 ${p.rp}` + (p.rp_next != null ? ` (下一段 ${p.rp_next})` : "") + ` · ${p.games} 場 ${p.wins} 勝`;
         return p;
@@ -9490,7 +9556,7 @@
                 e.target.disabled = true;
                 const r = await api("/api/prestige", {});
                 if (!r || !r.ok) { toast((r && r.error) || "失敗"); close(); return; }
-                close(); await loadProfile(); toast("🌟 轉生 " + r.pres + " 次!獲得 " + r.reward + " 聲望", "ok"); showProfile();
+                close(); await loadProfile(true); toast("🌟 轉生 " + r.pres + " 次!獲得 " + r.reward + " 聲望", "ok"); showProfile();
               }
             }))))));
     }
@@ -9518,7 +9584,7 @@
               h("div", { class: "pchips", style: { margin: "6px 0", display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" } }, devEl(p.dev), presChip(p.pres), rkEl(p.rank, true)),
               h("div", { style: { display: "flex", gap: "6px", flexWrap: "wrap" } },
                 h("button", { text: "上傳頭貼", style: { whiteSpace: "nowrap", padding: "6px 10px" }, onclick: () => $("#avfile").click() }),
-                p.avatar ? h("button", { text: "移除", style: { whiteSpace: "nowrap", padding: "6px 10px" }, onclick: async () => { await api("/api/avatar", { data: "" }); showProfile(); } }) : null,
+                p.avatar ? h("button", { text: "移除", style: { whiteSpace: "nowrap", padding: "6px 10px" }, onclick: async () => { await api("/api/avatar", { data: "" }); await loadProfile(true); showProfile(); } }) : null,
                 h("button", { text: "🎨 外觀", style: { whiteSpace: "nowrap", padding: "6px 10px" }, onclick: () => { close(); SGS_THEME.open("theme"); } }))),
             h("input", { id: "avfile", type: "file", accept: "image/*", style: { display: "none" }, onchange: e => uploadAvatar(e.target.files[0]) })),
           ...rkProgress(p),
@@ -9570,7 +9636,7 @@
         ctx.drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, 128, 128);
         URL.revokeObjectURL(url);
         const r = await api("/api/avatar", { data: c.toDataURL("image/jpeg", 0.85) });
-        if (r.ok) { toast("大頭貼已更新"); await loadProfile(); showProfile(); } else toast("上傳失敗: " + (r.error || ""));
+        if (r.ok) { toast("大頭貼已更新"); await loadProfile(true); showProfile(); } else toast("上傳失敗: " + (r.error || ""));
       };
       img.onerror = () => toast("無法讀取這張圖片");
       img.src = url;

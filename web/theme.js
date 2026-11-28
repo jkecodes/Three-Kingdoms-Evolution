@@ -111,7 +111,7 @@ html.px{--gold:var(--pxacc);--red:#ff004d;--green:var(--pxok);--blue:#29adff;--a
 html.px,html.px body{background:var(--pxbg) linear-gradient(45deg,rgba(255,255,255,.035) 25%,transparent 25% 75%,rgba(255,255,255,.035) 75%) 0 0/8px 8px;color:var(--pxfg);-webkit-font-smoothing:none;text-rendering:optimizeSpeed}
 html.px *,html.px *::before,html.px *::after{border-radius:0!important;transition:none!important}
 html.px input[type=checkbox],html.px input[type=radio]{-webkit-appearance:none;appearance:none;width:18px;height:18px;margin:0 6px 0 0;vertical-align:middle;background:#000;border:3px solid var(--pxfg);cursor:pointer;flex:none}
-html.px input[type=checkbox]:checked,html.px input[type=radio]:checked{background:var(--pxok);box-shadow:inset 0 0 0 3px #000}
+html.px input[type=checkbox]:checked,html.px input[type=radio]:checked{background:var(--pxacc);box-shadow:inset 0 0 0 3px #000}
 html.px .sw input{width:0;height:0;border:0}
 html.px input[type=range]{-webkit-appearance:none;appearance:none;height:14px;background:#000;border:3px solid var(--pxfg);padding:0;cursor:pointer}
 html.px input[type=range]::-webkit-slider-runnable-track{height:8px;background:transparent}
@@ -120,8 +120,8 @@ html.px input[type=range]::-moz-range-track{height:8px;background:transparent}
 html.px input[type=range]::-moz-range-thumb{width:12px;height:20px;background:var(--pxacc);border:3px solid #000;border-radius:0;box-shadow:0 0 0 2px var(--pxfg)}
 html.px .sw .knob{background:#000;box-shadow:inset 0 0 0 3px var(--pxfg)}
 html.px .sw .knob::after{background:var(--pxdim);width:14px;height:14px;left:4px;top:4px}
-html.px .sw input:checked+.knob{background:var(--pxok);box-shadow:inset 0 0 0 3px var(--pxfg)}
-html.px .sw input:checked+.knob::after{background:var(--pxfg);left:22px}
+html.px .sw input:checked+.knob{background:var(--pxacc);box-shadow:inset 0 0 0 3px var(--pxfg)}
+html.px .sw input:checked+.knob::after{background:var(--pxbg);left:22px}
 html.px .av,html.px .ph,html.px .avw>img,html.px .hp img,html.px .eq img{image-rendering:pixelated}
 html.px .avw,html.px .avw>img,html.px img.av,html.px .avw::before,html.px .avw::after,html.px .avw>i{border-radius:0!important}   /* 像素主題: 頭像、頭像框、特效統一方形 */
 html.px img.av{border:0}
@@ -362,7 +362,7 @@ ${S} input[type=range]::-moz-range-thumb{width:${round ? 18 : 12}px;height:${rou
 .profchip .avw>img.av{margin:0!important;vertical-align:baseline!important}
 .profchip .avw{margin:-4px 6px -4px -4px;flex:0 0 auto;vertical-align:middle}
 /* 小頭貼 (上方個人資訊、聊天室、成員列表): 特效半徑照比例縮小,不要超出去 */
-.profchip .avw>i,.profchip .avw::before,.profchip .avw::after,.cm .avw>i,.cm .avw::before,.cm .avw::after,.mr .avw>i,.mr .avw::before,.mr .avw::after{zoom:.55}
+.profchip .avw>i,.profchip .avw::after,.cm .avw>i,.cm .avw::after,.mr .avw>i,.mr .avw::after{zoom:.55}
 .who .avw>img.av{margin:0!important}
 .avw[class*=" fr-"]::before{content:"";position:absolute;inset:0;border-radius:50%;background:var(--fb);z-index:-1}
 .fr-0{--fb:linear-gradient(135deg,#e29a58,#7a4a1c)}
@@ -584,7 +584,7 @@ ${S} input[type=range]::-moz-range-thumb{width:${round ? 18 : 12}px;height:${rou
   };
   async function post(body) {
     try { const r = await api("/api/cosmetic", body); if (r && r.cos && prof()) Object.assign(S.prof, { cos: r.cos, sel: r.sel, ach: r.ach, ach_new: r.ach_new, ach_prog: r.ach_prog }); } catch (e) {}
-    if (typeof loadProfile === "function") loadProfile();
+    if (typeof loadProfile === "function") loadProfile(true);
   }
   function progBar(pg) {   // 未完成成就的進度條: 目前 / 目標
     const pct = Math.max(0, Math.min(100, pg[0] / pg[1] * 100));
@@ -1044,7 +1044,7 @@ ${S} input[type=range]::-moz-range-thumb{width:${round ? 18 : 12}px;height:${rou
           h("button", { class: pv.confirm ? "primary danger" : "primary", disabled: short, text: pv.confirm ? "確認花費 " + ic + b.price : "購買", onclick: async () => {
             if (!pv.confirm) { pv.confirm = true; render(); return; }
             let r = null; try { r = await api("/api/buy", { kind: b.kind, id: b.id }); } catch (e) {}
-            if (r && r.ok) { if (prof()) Object.assign(S.prof, { coins: r.coins, renown: r.renown, cos: r.cos, sel: r.sel, ach: r.ach, ach_new: r.ach_new, ach_prog: r.ach_prog }); pv = null; if (typeof toast === "function") toast("✅ 已購買「" + b.n + "」", "ok"); if (typeof loadProfile === "function") loadProfile(); }
+            if (r && r.ok) { if (prof()) Object.assign(S.prof, { coins: r.coins, renown: r.renown, cos: r.cos, sel: r.sel, ach: r.ach, ach_new: r.ach_new, ach_prog: r.ach_prog }); pv = null; if (typeof toast === "function") toast("✅ 已購買「" + b.n + "」", "ok"); if (typeof loadProfile === "function") loadProfile(true); }
             else if (typeof toast === "function") toast((r && r.error) || "購買失敗");
             render();
           } }));
@@ -1182,6 +1182,7 @@ ${S} input[type=range]::-moz-range-thumb{width:${round ? 18 : 12}px;height:${rou
   window.SGS_COS = { onProfile };
   window.SGS_THEME = { open: openDlg, apply };
   apply(cur);
+  if (typeof loadProfile === "function" && prof()) loadProfile(true);
   /* 之後才動態加進頁面的樣式表 (練習關卡 / 教學等第一次打開才載入) 也要依目前主題換色,不然會一直是原本的藍色 */
   new MutationObserver(ms => { if (ms.some(m => [...m.addedNodes].some(n => n.tagName === "STYLE" && !n.dataset.cos))) apply(cur); }).observe(document.head, { childList: true });
   window.addEventListener("load", () => apply(cur));
