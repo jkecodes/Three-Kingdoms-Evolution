@@ -170,14 +170,14 @@
     }
 
     html input[type=checkbox]:not([hidden]):not(.sw input):checked {
-      background: color-mix(in srgb, var(--accent) 55%, #0e1620) !important;
-      border-color: var(--accent) !important
+      background: hsl(152, 68%, 38%) !important;
+      border-color: hsl(152, 72%, 55%) !important
     }
 
     html input[type=checkbox]:not([hidden]):not(.sw input):checked::before {
       transform: translateX(18px);
       background: #fff !important;
-      box-shadow: 0 0 6px var(--accent)
+      box-shadow: 0 0 6px hsl(152, 72%, 55%)
     }
 
     html input[type=checkbox]:not([hidden]):not(.sw input):disabled {
@@ -376,7 +376,26 @@
     }
 
     #center:has(#winner) {
-      z-index: 22
+      z-index: 22;
+      top: 46.5%
+    }
+
+    #center:has(#winner) #winner {
+      margin-top: 4px;
+      font-size: 20px;
+      padding: 5px 14px
+    }
+
+    #center:has(#winner) .settle-rk {
+      margin-top: 6px;
+      padding: 7px 12px;
+      max-width: 310px
+    }
+
+    #center:has(#winner) .rematch {
+      margin-top: 8px !important;
+      padding: 7px 18px;
+      font-size: 15px
     }
 
     #winner {
@@ -1212,6 +1231,16 @@
       margin-top: 8px;
       padding-top: 8px;
       border-top: 1px solid rgba(255, 255, 255, .1)
+    }
+
+    .modal.soft .dlg .decline-row {
+      border-top: 1px solid rgba(255, 255, 255, .14);
+      padding-top: 8px;
+      margin-top: 6px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      flex: none
     }
 
     .row {
@@ -4093,10 +4122,16 @@
         transition: transform .25s ease
       }
 
-      #hand:hover,
+      body:not(.picking) #hand:hover,
       #bottom.open #hand,
-      #bottom:has(#bar:hover) #hand {
+      body:not(.picking) #bottom:has(#bar:hover) #hand {
         transform: none
+      }
+
+      body.picking #bottom:not(.open) #hand {
+        transform: translateY(152px) !important;
+        pointer-events: none !important;
+        opacity: .32
       }
 
       #hand {
@@ -7881,19 +7916,20 @@
         const el = o0.card ? cardEl(o0.card, "ok", act) : h("button", { text: o0.gl, onclick: act });
         box.append(h("div", { class: "ts" }, el, h("div", { class: "meta", text: subs.length > 1 ? o0.gl.split(":")[0] : o0.gl })));
       });
+      const isDecline = o => !o.card && (/^(不出|不發動|取消|跳過|放棄)/.test(o.label || "") || /不再詢問/.test(o.label || ""));
+      const dec = h("div", { class: "row decline-row" });
       plain.forEach(o => {
         if (o.card) {
           const ce = cardEl(o.card, "ok", () => submit(pend.id, [o.i]));
           ce.dataset.i = o.i;
           box.append(h("div", { class: "ts" }, ce, h("div", { class: "meta", text: o.label })));
         } else {
-          const isNeg = /^(不出|不發動|取消|跳過)$/.test(o.label);
-          const btn = h("button", { text: o.label, style: isNeg ? { marginLeft: "10px" } : undefined, onclick: () => submit(pend.id, [o.i]) });
+          const btn = h("button", { text: o.label, onclick: () => submit(pend.id, [o.i]) });
           btn.dataset.i = o.i;
-          box.append(btn);
+          (isDecline(o) ? dec : box).append(btn);
         }
       });   /* 不需要選目標的牌 (孤注一擲等) 和武將技能 (卡面放武將卡) 也顯示牌圖 */
-      M.append(h("div", { class: "modal soft" }, h("div", { class: "dlg" }, h("h3", { text: pend.prompt }), box)));
+      M.append(h("div", { class: "modal soft" }, h("div", { class: "dlg" }, h("h3", { text: pend.prompt }), box, dec.childNodes.length ? dec : "")));
     }
     function syncActCountdown(snap) {
       const pend = snap && snap.pending;
@@ -7973,6 +8009,8 @@
         confirm.disabled = !(S.multi.size >= needMin && S.multi.size <= need);
         cnt.textContent = (keepMode ? "已選保留 " : "已選 ") + S.multi.size + "/" + (needMin === need ? need : needMin + "~" + need) + (keepMode ? ` (其餘 ${total - S.multi.size} 張會被棄置)` : "");
       };
+      const isDecline = o => !o.card && (/^(不出|不發動|取消|跳過|放棄)/.test(o.label || "") || /不再詢問/.test(o.label || ""));
+      const dec = h("div", { class: "row decline-row" });
       pend.options.forEach(o => {
         const toggle = () => {
           if (!multi) return submit(pend.id, [o.i]);
@@ -7980,12 +8018,12 @@
           box.querySelectorAll("[data-i]").forEach(x => x.classList.toggle("picked", S.multi.has(+x.dataset.i)));
           upd();
         };
-        const el = o.card ? cardEl(o.card, "ok", toggle) : h("button", { type: "button", text: o.label, style: /^(不出|不發動|取消|跳過)$/.test(o.label) ? { marginLeft: "10px" } : undefined, onclick: toggle });
+        const el = o.card ? cardEl(o.card, "ok", toggle) : h("button", { type: "button", text: o.label, onclick: toggle });
         el.dataset.i = o.i;
         if (o.card) el.title = o.label;
-        box.append(el);
+        (!multi && isDecline(o) ? dec : box).append(el);
       });
-      const dlg = h("div", { class: "dlg prompt-flash" }, h("h3", { text: keepMode ? `請選擇要保留的 ${need} 張牌 (原本要棄 ${pend.max} 張)` : pend.prompt }), box);
+      const dlg = h("div", { class: "dlg prompt-flash" }, h("h3", { text: keepMode ? `請選擇要保留的 ${need} 張牌 (原本要棄 ${pend.max} 張)` : pend.prompt }), box, dec.childNodes.length ? dec : "");
       setTimeout(() => dlg.classList.remove("prompt-flash"), 260);
       if (multi) { dlg.append(h("div", { class: "row" }, confirm, cnt)); upd(); }
       M.append(h("div", { class: "modal soft" }, dlg));
