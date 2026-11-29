@@ -199,6 +199,8 @@ window.SGS_LOG_TPL = (window.SGS_LOG_TPL || []).concat([
 ["{}[{}] 複製蔣幹: 體力變成 1,離開 2 點體力,複製失效", "{1}[{2}] copied Jiang Gan: HP became 1, no longer at 2 HP; copied skills lost", "{1}[{2}] 蒋幹をコピー: 体力が1になり、体力2から外れたためコピー失効"],
 ["{} 複製蔣幹: 體力變成 1,離開 2 點體力,複製失效", "{1} copied Jiang Gan: HP became 1, no longer at 2 HP; copied skills lost", "{1} 蒋幹をコピー: 体力が1になり、体力2から外れたためコピー失効"],
 ["{} 判定區 {} 生效", "{1}'s judgement zone: {2} takes effect", "{1} の判定エリアの {2} が発動"],
+["{} 判定區 {} 開始判定", "{1}'s judgement zone: {2} starts judgement", "{1} の判定エリアの {2} が判定開始"],
+["{}: 判定無效", "{1}: judgement missed (no effect)", "{1}: 判定不発"],
 ["{} 使用 無懈 ({})", "{1} uses Nullify ({2})", "{1} が無懈可撃を使用 ({2})"],
 ["{} 使用 {} 當作 {}", "{1} uses {2} as {3}", "{1} が {2} を {3} として使用"],
 ["{} 使用 〈丁奉-棄裝備抽牌〉", "{1} uses 〈Ding Feng – discard equipment & draw〉", "{1} が 〈丁奉-装備を捨てて引く〉 を使用"],

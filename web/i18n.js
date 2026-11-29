@@ -113,7 +113,7 @@
     ["翻面一回合", "is flipped for a turn", "が1ターン裏返る"], ["偽裝成 ", "disguises as ", "変身: "], ["獲得他的技能直到回合結束", "gaining their skills until end of turn", "ターン終了までそのスキルを得る"],
     ["發憤圖強棄 ", "Resolve: discards ", "発憤図強で捨てる: "],
     ["抽 ", "draws ", "引く: "], ["受傷判定", "damage judgement", "ダメージ判定"],
-    ["草木皆兵生效", "Scarecrow Panic takes effect", "草木皆兵が発動"], ["判定區 ", "judgement zone: ", "判定エリア: "], [" 生效", " takes effect", " が発動"],
+    ["草木皆兵生效", "Scarecrow Panic takes effect", "草木皆兵が発動"], ["判定區 ", "judgement zone: ", "判定エリア: "], ["開始判定", "starts judgement", "判定開始"], ["判定無效", "judgement missed (no effect)", "判定不発"], [" 生效", " takes effect", " が発動"],
     ["決鬥", "Duel", "決闘"], ["在 ", "at ", ""], ["決定輪次方向: ", "decides turn direction: ", "ターン方向を決定: "],
     ["目標 ", "target ", "対象 "], ["吸收", "absorb", "吸収"], ["宣告: ", "declares: ", "宣言: "],
     // 卡牌名

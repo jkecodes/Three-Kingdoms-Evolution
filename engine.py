@@ -2047,7 +2047,7 @@ class Game:
             p.judge.remove(c)
             self.cur_card = None
             self.new_chain()
-            self.link(f"{p.name} 判定區 {_fn(c.name)} 生效")
+            self.link(f"{p.name} 判定區 {_fn(c.name)} 開始判定")
             src = getattr(c, "placed_by", None)
             harmful = True
             if self.wuxie_contest(src, p, c.name, harmful):
@@ -2062,20 +2062,28 @@ class Game:
                 if j.color != "紅":
                     skip_play = True
                     self.log("  樂不思蜀: 跳過出牌階段")
+                else:
+                    self.log("  樂不思蜀: 判定無效")
                 self.discard.append(getattr(c, "orig", c))
             elif c.name == "兵":
                 if j.color != "黑":
                     skip_draw = True
                     self.log("  兵糧寸斷: 跳過抽牌階段")
+                else:
+                    self.log("  兵糧寸斷: 判定無效")
                 self.discard.append(getattr(c, "orig", c))
             elif c.name == "毒":
                 if j.color == "紅":
                     self.flip_char(p)
+                else:
+                    self.log("  毒: 判定無效")
                 self.discard.append(getattr(c, "orig", c))
             elif c.name == "草":
                 if j.color != "黑":
                     p.cao += 1
                     self.log(f"  草木皆兵生效: {p.name} 這個摸牌階段少摸 1 張,摸牌階段結束時與他距離 1 的角色各摸 1 張")
+                else:
+                    self.log("  草木皆兵: 判定無效")
                 self.discard.append(getattr(c, "orig", c))
             elif c.name == "閃電":
                 if j.color == "黑":

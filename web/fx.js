@@ -15,35 +15,132 @@
   const store = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } };
   document.documentElement.style.setProperty("--fs", fs);
   document.documentElement.classList.toggle("lowpower", lowPower);
+  let _bus = null, _rev = null, NB = null;   // 共用的 3 秒白噪音 + Master Bus + 合成殘響
   function ac() {
     if (muted) return null;
-    if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } }
+    if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); _bus = _rev = NB = null; } catch (e) { return null; } }
     if (ctx.state === "suspended") ctx.resume().catch(() => { });
     return ctx;
   }
-  function tone(f0, dur, type, v, f1, delay) {
-    const c = ac(); if (!c) return;
-    const t = c.currentTime + (delay || 0), o = c.createOscillator(), g = c.createGain();
-    o.type = type || "sine"; o.frequency.setValueAtTime(f0, t);
-    if (f1) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime((v || 0.3) * vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(c.destination); o.start(t); o.stop(t + dur + 0.02);
+  function bus(c) {
+    if (_bus && _bus._c === c) return _bus.n;
+    let head = c.destination;
+    try {
+      const comp = c.createDynamicsCompressor();
+      comp.threshold.value = -14; comp.knee.value = 16; comp.ratio.value = 6;
+      comp.attack.value = 0.003; comp.release.value = 0.14;
+      const sh = c.createBiquadFilter();
+      sh.type = "highshelf"; sh.frequency.value = 6800; sh.gain.value = -2.5;
+      comp.connect(sh).connect(c.destination);
+      head = comp;
+    } catch (e) { head = c.destination; }
+    _bus = { _c: c, n: head };
+    return head;
   }
-  let NB = null;   // 共用的 3 秒白噪音: 每次只是從隨機位置切一段來播
+  function revBus(c) {
+    if (_rev && _rev._c === c) return _rev.n;
+    let send = null;
+    try {
+      if (!c.createConvolver) return null;
+      const len = Math.floor(c.sampleRate * 0.55), ir = c.createBuffer(2, len, c.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const d = ir.getChannelData(ch);
+        for (let i = 0; i < len; i++) {
+          const x = i / len;
+          d[i] = (Math.random() * 2 - 1) * Math.pow(1 - x, 2.8) * (1 - Math.exp(-i / 180));
+        }
+      }
+      const cv = c.createConvolver(); cv.buffer = ir;
+      const g = c.createGain(); g.gain.value = 0.18;
+      cv.connect(g).connect(bus(c));
+      send = cv;
+    } catch (e) { send = null; }
+    _rev = { _c: c, n: send };
+    return send;
+  }
+  function route(c, node, opt, t) {
+    const out = bus(c);
+    let head = node;
+    if (opt && opt.pan && c.createStereoPanner) {
+      const p = c.createStereoPanner();
+      p.pan.setValueAtTime(Math.max(-0.85, Math.min(0.85, opt.pan)), t);
+      head.connect(p); head = p;
+    }
+    head.connect(out);
+    if (opt && opt.rev > 0) {
+      const rv = revBus(c);
+      if (rv) { const rg = c.createGain(); rg.gain.setValueAtTime(Math.min(1, opt.rev), t); head.connect(rg).connect(rv); }
+    }
+  }
   function noiseBuf(c) {
     if (NB && NB.sampleRate === c.sampleRate) return NB;
     const n = Math.floor(c.sampleRate * 3); NB = c.createBuffer(1, n, c.sampleRate); const d = NB.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
     return NB;
   }
-  function noise(dur, v, f0, f1, delay, q) {
+  function tone(f0, dur, type, v, f1, delay, opt) {
     const c = ac(); if (!c) return;
+    dur = Math.max(0.02, dur || 0.1);
+    const t = c.currentTime + (delay || 0), o = c.createOscillator(), g = c.createGain();
+    const tp = type || "sine", fStart = Math.max(20, f0 || 220), pk = Math.max(0.0002, (v || 0.3) * vol);
+    const atk = Math.min((opt && opt.atk) || 0.006, dur * 0.4);
+    o.type = tp; o.frequency.setValueAtTime(fStart, t);
+    if (f1) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(pk, t + atk);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    let head = o;
+    if (tp === "sawtooth" || tp === "square" || (opt && opt.lpf)) {
+      const fl = c.createBiquadFilter(); fl.type = "lowpass";
+      const cut = (opt && opt.lpf) || Math.min(Math.max(fStart, f1 || fStart) * 4.5, 4200);
+      fl.frequency.setValueAtTime(Math.max(60, cut), t);
+      if (opt && opt.lpf1) fl.frequency.exponentialRampToValueAtTime(Math.max(60, opt.lpf1), t + dur);
+      fl.Q.value = (opt && opt.q) || 0.9;
+      head.connect(fl); head = fl;
+    }
+    head.connect(g);
+    route(c, g, opt, t);
+    o.start(t); o.stop(t + dur + 0.025);
+  }
+  function noise(dur, v, f0, f1, delay, q, opt) {
+    const c = ac(); if (!c) return;
+    dur = Math.max(0.015, Math.min(dur || 0.1, 2.8));
     const t = c.currentTime + (delay || 0), s = c.createBufferSource();
-    dur = Math.min(dur, 2.8); s.buffer = noiseBuf(c);
-    const fl = c.createBiquadFilter(); fl.type = "bandpass"; fl.Q.value = q || 1.2; fl.frequency.setValueAtTime(f0, t);
-    if (f1) fl.frequency.exponentialRampToValueAtTime(f1, t + dur);
-    const g = c.createGain(); g.gain.setValueAtTime((v || 0.3) * vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    s.connect(fl).connect(g).connect(c.destination); s.start(t, Math.random() * (2.9 - dur), dur);
+    s.buffer = noiseBuf(c);
+    const fl = c.createBiquadFilter();
+    fl.type = (opt && opt.type) || "bandpass";
+    fl.Q.value = q || 1.2;
+    fl.frequency.setValueAtTime(Math.max(30, f0 || 1000), t);
+    if (f1) fl.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + dur);
+    const g = c.createGain(), pk = Math.max(0.0002, (v || 0.3) * vol);
+    const atk = Math.min((opt && opt.atk) || 0.005, dur * 0.42);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(pk, t + atk);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(fl).connect(g);
+    route(c, g, opt, t);
+    s.start(t, Math.random() * Math.max(0.05, 2.9 - dur), dur);
+  }
+  function whoosh(dur, v, f0, f1, delay, q, opt) {
+    const d = Math.max(0.04, dur || 0.2), lv = v || 0.35, o = Object.assign({ atk: Math.min(d * 0.36, 0.06), rev: 0.25 }, opt || {});
+    noise(d, lv, f0 || 450, f1 || 2600, delay || 0, q || 1.4, o);
+    tone(Math.max(90, (f0 || 450) * 0.26), d * 0.78, "sine", lv * 0.26, Math.max(55, (f1 || 2600) * 0.16), delay || 0, { atk: Math.min(d * 0.32, 0.045) });
+  }
+  function chime(freqs, dur, v, step, rev) {
+    const d = dur || 0.3, lv = v || 0.2, st = step == null ? 0.08 : step, rv = rev == null ? 0.42 : rev;
+    (freqs || []).forEach((f, i) => {
+      if (!f) return;
+      const dl = i * st, pan = freqs.length > 1 ? (i % 2 ? 0.14 : -0.14) : 0;
+      tone(f, d, "sine", lv, 0, dl, { atk: 0.005, rev: rv, pan });
+      tone(f * 2, d * 0.52, "triangle", lv * 0.22, 0, dl, { atk: 0.004, rev: rv * 0.6, lpf: Math.min(f * 5, 5200), pan });
+      if (f < 1400) tone(f * 3, d * 0.24, "sine", lv * 0.08, 0, dl, { atk: 0.003, rev: rv * 0.5 });
+    });
+  }
+  function strike(f0, f1, dur, v, delay, rev) {
+    const d = dur || 0.18, lv = v || 0.4, dl = delay || 0, rv = rev == null ? 0.28 : rev;
+    tone(f0 || 160, d, "sine", lv, f1 || 46, dl, { atk: 0.002, rev: rv });
+    tone((f0 || 160) * 1.65, d * 0.55, "triangle", lv * 0.42, (f1 || 46) * 1.15, dl, { atk: 0.002, lpf: Math.min((f0 || 160) * 6, 3200), rev: rv * 0.6 });
+    noise(Math.min(0.08, d * 0.45), lv * 0.45, Math.min((f0 || 160) * 6, 3400), Math.max(180, (f0 || 160) * 2), dl, 1.1, { atk: 0.002, rev: rv * 0.7 });
   }
   /* ----- 音檔 (audio/manifest.json): 有檔案的音效 / 背景音樂用檔案,沒有的音效維持程式合成 ----- */
   const AB = "/assets/sgs_sim/web/audio/";
@@ -61,8 +158,8 @@
     if (!b) { loadBuf(f); return false; }
     const c = ac(); if (!c) return false;
     const s = c.createBufferSource(), g = c.createGain();
-    s.buffer = b; g.gain.value = Math.min(1.5, vol * 1.6 * (((MAN.gain || {})[f]) || 1));
-    s.connect(g).connect(c.destination); s.start();
+    s.buffer = b; g.gain.value = Math.min(1.0, vol * (((MAN.gain || {})[f]) || 1));
+    s.connect(g).connect(bus(c)); s.start();
     return true;
   }
   const preloadSfx = () => loadMan().then(m => { Object.values(m.sfx || {}).forEach(l => (l || []).forEach(f => loadBuf(f))); });
@@ -109,32 +206,32 @@
   });   // 切到背景就停音樂與 AudioContext (省電),回來再接著放
 
   const SFX = {
-    card() { noise(0.06, 0.5, 2200, 1200); tone(320, 0.07, "triangle", 0.18, 180); },
-    slash() { noise(0.28, 0.7, 500, 5000, 0, 0.8); tone(220, 0.2, "sawtooth", 0.08, 90); },
-    dodge() { noise(0.16, 0.4, 900, 3200); tone(420, 0.14, "sine", 0.15, 900); },
-    hit() { tone(170, 0.2, "sine", 0.55, 50); noise(0.12, 0.6, 700, 200); },
-    fire() { noise(0.45, 0.6, 3000, 800, 0, 0.6); tone(150, 0.3, "sawtooth", 0.15, 70); },
-    thunder() { noise(0.35, 0.8, 4500, 300, 0, 0.5); tone(90, 0.4, "square", 0.2, 40); },
-    heal() { [523, 659, 784].forEach((f, i) => tone(f, 0.28, "sine", 0.22, 0, i * 0.09)); },
-    equip() { tone(880, 0.1, "triangle", 0.25); tone(1320, 0.14, "triangle", 0.18, 0, 0.06); noise(0.05, 0.3, 4000, 4000); },
-    trick() { tone(600, 0.25, "sine", 0.2, 1300); tone(900, 0.2, "triangle", 0.1, 1700, 0.08); },
-    duel() { noise(0.1, 0.7, 3500, 2500); noise(0.1, 0.7, 3000, 2000, 0.16); tone(700, 0.1, "square", 0.1, 400, 0.02); },
-    ping() { tone(988, 0.12, "sine", 0.28); tone(1319, 0.2, "sine", 0.24, 0, 0.1); },   // 輪到你操作
-    turn() { tone(660, 0.22, "sine", 0.22); tone(880, 0.3, "sine", 0.15, 0, 0.1); },
-    death() { tone(320, 0.7, "sawtooth", 0.3, 60); noise(0.5, 0.4, 600, 100); },
-    judgeR() { [0, 0.06, 0.12].forEach(d => noise(0.03, 0.35, 3000, 2000, d)); tone(988, 0.22, "sine", 0.28, 0, 0.2); tone(1319, 0.3, "sine", 0.2, 0, 0.26); },   // 判定翻牌: 嘰嘰嘰 + 叮 (紅色: 亮)
-    judgeB() { [0, 0.06, 0.12].forEach(d => noise(0.03, 0.35, 3000, 2000, d)); tone(247, 0.3, "triangle", 0.3, 0, 0.2); tone(185, 0.35, "sine", 0.22, 0, 0.26); },   // 黑色: 低沉
-    draw() { noise(0.08, 0.45, 1400, 3000); tone(520, 0.07, "triangle", 0.16, 760); tone(660, 0.06, "triangle", 0.1, 900, 0.05); },   // 抽牌: 唰地滑進手裡
-    discard() { noise(0.11, 0.55, 2400, 500); tone(260, 0.12, "triangle", 0.2, 120); tone(170, 0.1, "sine", 0.14, 90, 0.05); },   // 棄牌: 啪地丟掉
-    flip() { noise(0.09, 0.5, 1800, 600); tone(520, 0.09, "triangle", 0.22, 240); tone(300, 0.12, "triangle", 0.18, 520, 0.09); },   // 武將牌翻面
-    disguise() { noise(0.3, 0.35, 700, 3200, 0, 0.7);[392, 523, 784].forEach((f, i) => tone(f, 0.16, "sine", 0.14, f * 0.8, i * 0.07)); },   // 偽裝: 變身
-    rankup() { [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.3, "triangle", 0.26, 0, i * 0.11)); tone(2093, 0.6, "sine", 0.12, 0, 0.55); noise(0.4, 0.2, 5000, 9000, 0.5, 2); },   // 升段: 上行琶音 + 閃光
-    rankdown() { [523, 440, 349, 262].forEach((f, i) => tone(f, 0.35, "sawtooth", 0.14, f * 0.97, i * 0.16)); tone(110, 0.7, "sine", 0.3, 55, 0.5); },   // 降段: 下行低沉
-    pickOpen() { [392, 523, 659].forEach((f, i) => tone(f, 0.32, "sine", 0.16, 0, i * 0.1)); noise(0.35, 0.12, 3500, 7000, 0.15, 2); },   // 出現選武將: 三個輕柔上行音 + 一點閃光
-    pickChoose() { noise(0.05, 0.45, 1800, 900); tone(196, 0.16, "triangle", 0.35, 130); tone(523, 0.22, "sine", 0.2, 0, 0.08); tone(784, 0.3, "sine", 0.16, 0, 0.14); },   // 選定武將: 蓋印 + 清脆確認
-    gameStart() { tone(98, 0.5, "sine", 0.55, 50); noise(0.25, 0.5, 300, 120); tone(98, 0.5, "sine", 0.5, 50, 0.32); noise(0.25, 0.45, 300, 120, 0.32);[392, 523, 659, 784].forEach((f, i) => tone(f, 0.55, "triangle", 0.16, 0, 0.7 + i * 0.07)); tone(1568, 0.7, "sine", 0.08, 0, 0.95); },   // 開局: 兩聲戰鼓 + 和弦
-    arena() { tone(110, 0.45, "sine", 0.4, 70); noise(0.18, 0.35, 400, 150);[330, 440, 554].forEach((f, i) => tone(f, 0.4, "triangle", 0.16, 0, 0.18 + i * 0.12)); tone(880, 0.5, "sine", 0.12, 0, 0.6); },   // 進入段位大廳: 低鼓 + 三個上行號角音
-    win() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.35, "triangle", 0.28, 0, i * 0.14)); },
+    card() { whoosh(0.055, 0.36, 1900, 1100, 0, 1.5, { rev: 0.12 }); tone(310, 0.065, "triangle", 0.14, 175, 0, { atk: 0.003 }); },
+    slash() { whoosh(0.22, 0.52, 480, 3600, 0, 1.6, { rev: 0.32 }); tone(980, 0.14, "triangle", 0.18, 1760, 0.02, { rev: 0.35, pan: 0.15 }); tone(1620, 0.11, "sine", 0.12, 2400, 0.035, { rev: 0.35 }); tone(175, 0.13, "sine", 0.26, 75, 0.04, { atk: 0.003 }); },
+    dodge() { whoosh(0.15, 0.32, 850, 2900, 0, 1.8, { rev: 0.22 }); tone(440, 0.12, "sine", 0.14, 880, 0.01, { rev: 0.2 }); },
+    hit() { strike(155, 44, 0.19, 0.5, 0, 0.28); noise(0.09, 0.38, 620, 160, 0, 0.9, { type: "lowpass", rev: 0.2 }); },
+    fire() { whoosh(0.42, 0.45, 320, 1800, 0, 0.85, { rev: 0.38 }); tone(135, 0.32, "sawtooth", 0.14, 62, 0.02, { lpf: 520, lpf1: 180, rev: 0.3 });[0.06, 0.15, 0.24].forEach((d, i) => noise(0.04, 0.2, 2800 + i * 700, 1400, d, 2.2, { rev: 0.25, pan: (i - 1) * 0.2 })); },
+    thunder() { strike(125, 38, 0.34, 0.46, 0, 0.5); noise(0.08, 0.55, 4200, 1200, 0, 0.9, { rev: 0.45 }); noise(0.46, 0.36, 950, 140, 0.05, 0.7, { type: "lowpass", rev: 0.55 }); tone(84, 0.44, "sawtooth", 0.16, 38, 0.02, { lpf: 340, lpf1: 110, rev: 0.45 }); },
+    heal() { chime([523.25, 659.25, 783.99, 1046.5], 0.34, 0.2, 0.075, 0.48); },
+    equip() { strike(420, 220, 0.08, 0.24, 0, 0.2); chime([880, 1318.5], 0.18, 0.18, 0.055, 0.3); },
+    trick() { chime([587.3, 880], 0.26, 0.16, 0.065, 0.42); whoosh(0.24, 0.22, 700, 2600, 0, 1.6, { rev: 0.3 }); },
+    duel() { strike(130, 55, 0.18, 0.42, 0, 0.3); tone(940, 0.18, "triangle", 0.22, 780, 0.01, { rev: 0.45, pan: -0.25 }); tone(1420, 0.2, "sine", 0.16, 1260, 0.015, { rev: 0.45, pan: -0.25 }); tone(1120, 0.2, "triangle", 0.22, 920, 0.14, { rev: 0.48, pan: 0.25 }); tone(1680, 0.22, "sine", 0.15, 1480, 0.145, { rev: 0.48, pan: 0.25 }); whoosh(0.12, 0.32, 1600, 4200, 0.11, 1.8, { rev: 0.3 }); },
+    ping() { chime([987.77, 1318.51], 0.24, 0.2, 0.085, 0.38); },   // 輪到你操作
+    turn() { chime([659.25, 880], 0.26, 0.18, 0.09, 0.38); },
+    death() { strike(105, 40, 0.45, 0.45, 0, 0.6); tone(293.66, 0.72, "triangle", 0.22, 110, 0.02, { lpf: 900, rev: 0.6 }); tone(196, 0.78, "sine", 0.24, 73.4, 0.06, { rev: 0.6 }); },
+    judgeR() { [0, 0.055, 0.11].forEach(d => noise(0.026, 0.24, 2800, 1800, d, 1.5)); chime([987.77, 1318.51], 0.28, 0.2, 0.06, 0.42); },   // 判定翻牌: 嘰嘰嘰 + 叮 (紅色: 亮)
+    judgeB() { [0, 0.055, 0.11].forEach(d => noise(0.026, 0.24, 2800, 1800, d, 1.5)); tone(246.94, 0.28, "triangle", 0.24, 220, 0.18, { lpf: 950, rev: 0.35 }); tone(185, 0.34, "sine", 0.22, 155, 0.24, { rev: 0.35 }); },   // 黑色: 低沉
+    draw() { whoosh(0.085, 0.32, 1200, 3100, 0, 1.4, { rev: 0.12 }); tone(540, 0.07, "triangle", 0.13, 780, 0, { atk: 0.004 }); },   // 抽牌: 唰地滑進手裡
+    discard() { whoosh(0.1, 0.38, 2200, 520, 0, 1.1, { rev: 0.15 }); strike(240, 110, 0.1, 0.24, 0, 0.15); },   // 棄牌: 啪地丟掉
+    flip() { whoosh(0.09, 0.34, 1700, 700, 0, 1.3, { rev: 0.2 }); tone(480, 0.08, "triangle", 0.17, 250, 0); tone(310, 0.11, "sine", 0.16, 520, 0.08, { rev: 0.2 }); },   // 武將牌翻面
+    disguise() { whoosh(0.28, 0.26, 650, 3000, 0, 1.3, { rev: 0.4 }); chime([392, 523.25, 783.99], 0.2, 0.15, 0.065, 0.45); },   // 偽裝: 變身
+    rankup() { chime([523.25, 659.25, 783.99, 1046.5, 1318.51], 0.34, 0.22, 0.095, 0.55); whoosh(0.32, 0.14, 3800, 7600, 0.45, 2.2, { rev: 0.45 }); },   // 升段: 上行琶音 + 閃光
+    rankdown() { [523.25, 440, 349.23, 261.63].forEach((f, i) => tone(f, 0.34, "triangle", 0.18, f * 0.97, i * 0.15, { lpf: 1200, rev: 0.4 })); tone(110, 0.65, "sine", 0.24, 58, 0.48, { rev: 0.45 }); },   // 降段: 下行低沉
+    pickOpen() { chime([392, 523.25, 659.25], 0.32, 0.16, 0.09, 0.48); },   // 出現選武將: 三個輕柔上行音 + 一點閃光
+    pickChoose() { strike(196, 128, 0.14, 0.32, 0, 0.25); chime([523.25, 783.99], 0.26, 0.18, 0.065, 0.38); },   // 選定武將: 蓋印 + 清脆確認
+    gameStart() { strike(105, 48, 0.42, 0.48, 0, 0.45); strike(105, 48, 0.42, 0.44, 0.3, 0.45); chime([392, 523.25, 659.25, 783.99], 0.52, 0.16, 0.065, 0.55); },   // 開局: 兩聲戰鼓 + 和弦
+    arena() { strike(116, 65, 0.36, 0.38, 0, 0.4); chime([329.63, 440, 554.37, 880], 0.4, 0.17, 0.11, 0.48); },   // 進入段位大廳: 低鼓 + 三個上行號角音
+    win() { chime([523.25, 659.25, 783.99, 1046.5], 0.4, 0.22, 0.12, 0.55); },
   };
   function sfx(k) { if (muted) return; if (playFile(k)) return; if (SFX[k]) SFX[k](); }
 
@@ -267,7 +364,7 @@
     return playSfx(/放入/.test(s) || /(?:使用|打出) ?(?:紅|黑)?(?:順|過|南|萬|無|桃園|五|借|火攻|飢|突|樂|兵|草|閃電|毒|調|占|轉|反)/.test(s) ? "trick" : "card");
   }
   window.SGS_FX = {
-    onLine, hint, sfx, tone, noise, begin() { budget = { snd: 0, fly: 0 }; healSeen = null; textHeal = null; },
+    onLine, hint, sfx, tone, noise, whoosh, chime, strike, begin() { budget = { snd: 0, fly: 0 }; healSeen = null; textHeal = null; },
     get muted() { return muted; },
     get vol() { return vol; }, setVol(v) { vol = v; store("sgs_vol", v); },
     bgm(state) { bgmWant = state || ""; bgmApply(); },   // "lobby" 大廳 / 選武將;"battle" 對戰中;"" 停止

@@ -672,7 +672,10 @@
       width: 100%;
       height: 100%;
       object-fit: cover;
-      display: block
+      display: block;
+      pointer-events: none;
+      user-select: none;
+      -webkit-user-drag: none
     }
 
     .card .lab {
@@ -685,7 +688,9 @@
       font-weight: 700;
       text-align: center;
       padding: 2px 1px 10px;
-      z-index: 1
+      z-index: 1;
+      pointer-events: none;
+      user-select: none
     }
 
     .prchip {
@@ -1262,6 +1267,12 @@
       flex-wrap: wrap;
       gap: 8px;
       flex: none
+    }
+
+    .modal.soft .dlg .decline-row button:not(:disabled) {
+      background: #1b2d45;
+      border-color: #46617f;
+      color: #eef5ff
     }
 
     .row {
@@ -7235,7 +7246,7 @@
       const bg = cbOf(seat), ca = caOf(seat), src = c.img && c.img.startsWith("/thumb/char/") ? c.img.replace(/&art=old/, "") + gaQ(seat) : c.img && (bg || ca) && c.img.startsWith("/cards/") ? c.img + (c.img.includes("?") ? "&" : "?") + (bg ? "bg=" + encodeURIComponent(bg) : "") + (ca ? (bg ? "&" : "") + "art=" + ca : "") : c.img;
       if (bg.startsWith("pixel")) e.classList.add("px");   // 像素風卡面: 牌種 / 攻擊範圍的框也用像素字,大小跟右下角印章一樣
       if (c.img) {
-        const im = h("img", { src: src, loading: "lazy" }); e.append(im);
+        const im = h("img", { src: src, loading: "lazy", draggable: "false" }); e.append(im);
         if (bg.startsWith("pixel")) setTimeout(() => { if (im.isConnected && im.clientWidth && im.clientWidth < 80) im.src = src + "&s=1"; }, 60);   // 像素風卡面用濾鏡降解析度,縮圖太小時改用不降解析度的版本
         e.append(h("div", { class: "lab", text: c.as ? (c.as_full || c.as) + "←" + (c.real_full || c.real) : (c.bolt || "") + c.color + (c.nat || "") + (c.full || c.name) }));
         if (c.tp) e.append(bg.startsWith("pixel") && c.tp.startsWith("⌛") ? h("div", { class: "tp" }, h("span", { class: "pxh" }), h("span", { text: c.tp.slice(1) })) : h("div", { class: "tp", text: c.tp }));   // 像素風: 沙漏也用像素圖
@@ -7793,19 +7804,53 @@
       try {
         clearTimeout(S.postSubT1); clearTimeout(S.postSubT2);
         const r = await api("/api/answer", { id, choice });
-        if (r && r.ok === false) {
-          if (r.error === "no such request") toast("此詢問已逾時或結束");
-          else toast("操作失敗: " + r.error);
+        if (!r || r.ok === false) {
+          if (r && r.error === "no such request") {
+            toast("此詢問已逾時或結束");
+            if (S.pendId === id) { $("#modal").textContent = ""; S.modalOpen = null; S.tgtPick = null; syncPickingAny(); }
+          } else {
+            toast("操作失敗: " + ((r && r.error) || "連線錯誤"));
+            if (S.submittedId === id) S.submittedId = null;
+            if (S.pendId === id) {
+              document.querySelectorAll("#modal .dlg button, #modal .pickbar button").forEach(b => { b.disabled = false; });
+              document.querySelectorAll("#modal .card.ok").forEach(c => { c.style.pointerEvents = ""; delete c.dataset.submitting; });
+              S.pendId = 0; S.modalOpen = null;
+              if (S.snap) renderPrompt(S.snap);
+            }
+            if (pd && pd.id === id) {
+              document.querySelectorAll("#bar button").forEach(b => { b.disabled = false; });
+              document.querySelectorAll("#hand .card.ok").forEach(c => { c.style.pointerEvents = ""; });
+            }
+          }
+        } else if (S.pendId === id) {
+          const M = $("#modal");
+          if (M && M.querySelector(".pickbar, .modal.soft")) {
+            M.textContent = ""; S.modalOpen = null; S.tgtPick = null; syncPickingAny();
+            if (S.snap) renderTable(S.snap);
+          }
         }
         poll(true);
         S.postSubT1 = setTimeout(() => { if (ROOM && !S.restarting && (!S.snap || !S.snap.pending)) poll(true); }, 180);
         S.postSubT2 = setTimeout(() => { if (ROOM && !S.restarting && (!S.snap || !S.snap.pending)) poll(true); }, 450);
+      } catch (err) {
+        toast("網路連線異常，請重試");
+        if (S.submittedId === id) S.submittedId = null;
+        if (S.pendId === id) {
+          document.querySelectorAll("#modal .dlg button, #modal .pickbar button").forEach(b => { b.disabled = false; });
+          document.querySelectorAll("#modal .card.ok").forEach(c => { c.style.pointerEvents = ""; delete c.dataset.submitting; });
+          S.pendId = 0; S.modalOpen = null;
+          if (S.snap) renderPrompt(S.snap);
+        }
+        if (pd && pd.id === id) {
+          document.querySelectorAll("#bar button").forEach(b => { b.disabled = false; });
+          document.querySelectorAll("#hand .card.ok").forEach(c => { c.style.pointerEvents = ""; });
+        }
       } finally {
         if (S.submittingId === id) S.submittingId = null;
       }
     }
     function renderHand(snap) {
-      if (S.tgtPick && (!snap.pending || S.tgtPick.pend !== snap.pending.id)) S.tgtPick = null;
+      if (S.tgtPick && (!snap.pending || S.tgtPick.pend !== snap.pending.id)) { S.tgtPick = null; syncPickingAny(); }
       const me = snap.viewer == null ? null : snap.players[snap.viewer];
       if (S.afterJiu) {   // 酒喝完、輪到再次出牌: 自動出剛才那張殺
         const a = S.afterJiu, pd = snap.pending;
@@ -7975,13 +8020,15 @@
       const byCard = new Map();   // 同一張牌 / 技能只顯示一個 (出其不意等會依「移動哪張判定牌」分出多組)
       groups.forEach((opts, g) => { const k = String(g).split("|")[0]; if (!byCard.has(k)) byCard.set(k, []); byCard.get(k).push(opts); });
       const pickTarget = (opts, o0) => {
+        if (!S.snap || !S.snap.pending || S.snap.pending.id !== pend.id) { M.textContent = ""; S.tgtPick = null; S.modalOpen = null; syncPickingAny(); return; }
         S.tgtPick = { pend: pend.id, opts };
+        S.modalOpen = "prompt";
         M.textContent = "";
         const pb = h("div", { class: "pickbar" }, h("b", { text: `請點擊一位玩家 — ${o0.gl}` }));
         const dmgOpt = opts.find(x => x.dmg_src != null && x.target && x.target.idx === x.dmg_src);
         if (dmgOpt) {
           const verb = (dmgOpt.dmg_card === "弱" || dmgOpt.dmg_card === "弱化") ? "弱化傷害來源: " : "強化傷害來源: ";
-          pb.append(h("button", { class: "primary", text: verb + (dmgOpt.dmg_src_label || dmgOpt.target.label), onclick: () => { S.tgtPick = null; submit(pend.id, [dmgOpt.i]); } }));
+          pb.append(h("button", { type: "button", class: "primary", text: verb + (dmgOpt.dmg_src_label || dmgOpt.target.label), onclick: () => { S.tgtPick = null; submit(pend.id, [dmgOpt.i]); } }));
         }
         const snapPlayers = (S.snap && S.snap.players) || [];
         if (opts.length <= 6) {
@@ -7989,14 +8036,15 @@
             if (dmgOpt && o.i === dmgOpt.i) return;
             const idx = o.target.idx, q = snapPlayers[idx];
             const nm = S.snap && idx === S.snap.viewer ? `選自己 (P${idx})` : `P${idx} ${((q && q.disguise_kind === "disguise" && !q.dg_flip && q.disguise) || (q && q.char) || "")}`.trim();
-            pb.append(h("button", { class: "primary", text: nm, onclick: () => { S.tgtPick = null; submit(pend.id, [o.i]); } }));
+            pb.append(h("button", { type: "button", class: "primary", text: nm, onclick: () => { S.tgtPick = null; submit(pend.id, [o.i]); } }));
           });
         } else if (!dmgOpt && S.snap && S.snap.viewer != null && opts.some(x => x.target && x.target.kind === "player" && x.target.idx === S.snap.viewer)) {
           const meIdx = S.snap.viewer;
-          pb.append(h("button", { class: "primary", text: `選自己 (P${meIdx})`, onclick: () => { const o = opts.find(x => x.target && x.target.idx === meIdx); S.tgtPick = null; if (o) submit(pend.id, [o.i]); } }));
+          pb.append(h("button", { type: "button", class: "primary", text: `選自己 (P${meIdx})`, onclick: () => { const o = opts.find(x => x.target && x.target.idx === meIdx); S.tgtPick = null; if (o) submit(pend.id, [o.i]); } }));
         }
-        pb.append(h("button", { text: "取消", style: { marginLeft: "12px" }, onclick: ev => { if (window.armClickGuard) armClickGuard(ev.clientX, ev.clientY); S.tgtPick = null; S.pendId = 0; S.modalOpen = null; renderPrompt(S.snap); renderTable(S.snap); } }));
+        pb.append(h("button", { type: "button", text: "取消", style: { marginLeft: "12px" }, onclick: ev => { if (window.armClickGuard) armClickGuard(ev.clientX, ev.clientY); M.textContent = ""; S.tgtPick = null; S.pendId = 0; S.modalOpen = null; syncPickingAny(); renderPrompt(S.snap); renderTable(S.snap); } }));
         M.append(pb);
+        syncPickingAny();
         renderTable(S.snap);
       };
       byCard.forEach(subs => {
@@ -8005,11 +8053,13 @@
           if (subs.length === 1) return pickTarget(subs[0], subs[0][0]);
           M.textContent = "";   // 同一張牌有多種用法: 第二步先選用法,第三步再點玩家
           const sb = h("div", { class: "opts" });
-          subs.forEach(opts => sb.append(h("button", { text: opts[0].gl, onclick: () => pickTarget(opts, opts[0]) })));
-          sb.append(h("button", { text: "取消", style: { marginLeft: "12px" }, onclick: ev => { if (window.armClickGuard) armClickGuard(ev.clientX, ev.clientY); S.tgtPick = null; S.pendId = 0; S.modalOpen = null; renderPrompt(S.snap); } }));
+          subs.forEach(opts => sb.append(h("button", { type: "button", text: opts[0].gl, onclick: () => pickTarget(opts, opts[0]) })));
+          sb.append(h("button", { type: "button", text: "取消", style: { marginLeft: "12px" }, onclick: ev => { if (window.armClickGuard) armClickGuard(ev.clientX, ev.clientY); M.textContent = ""; S.tgtPick = null; S.pendId = 0; S.modalOpen = null; syncPickingAny(); renderPrompt(S.snap); } }));
           M.append(h("div", { class: "modal soft" }, h("div", { class: "dlg" }, h("h3", { text: o0.card ? (o0.card.text || o0.card.name) + ": 選擇用法" : "選擇用法" }), sb)));
         };
-        const el = o0.card ? cardEl(o0.card, "ok", act) : h("button", { text: o0.gl, onclick: act });
+        const el = o0.card ? cardEl(o0.card, "ok", act) : h("button", { type: "button", text: o0.gl, onclick: act });
+        el.dataset.i = String(o0.i);
+        el.dataset.cid = o0.card ? String(o0.card.id) : "";
         box.append(h("div", { class: "ts" }, el, h("div", { class: "meta", text: subs.length > 1 ? o0.gl.split(":")[0] : o0.gl })));
       });
       const isDecline = o => !o.card && (/^(不出|不發動|取消|跳過|放棄)/.test(o.label || "") || /不再詢問/.test(o.label || ""));
@@ -8018,10 +8068,12 @@
         if (o.card) {
           const ce = cardEl(o.card, "ok", () => submit(pend.id, [o.i]));
           ce.dataset.i = o.i;
+          ce.dataset.cid = String(o.card.id);
           box.append(h("div", { class: "ts" }, ce, h("div", { class: "meta", text: o.label })));
         } else {
-          const btn = h("button", { text: o.label, onclick: () => submit(pend.id, [o.i]) });
+          const btn = h("button", { type: "button", text: o.label, onclick: () => submit(pend.id, [o.i]) });
           btn.dataset.i = o.i;
+          btn.dataset.cid = "";
           (isDecline(o) ? dec : box).append(btn);
         }
       });   /* 不需要選目標的牌 (孤注一擲等) 和武將技能 (卡面放武將卡) 也顯示牌圖 */
@@ -8056,17 +8108,23 @@
     }
     function renderPrompt0(snap) {
       const pend = snap.pending, M = $("#modal");
+      if (S.tgtPick && (!pend || S.tgtPick.pend !== pend.id)) S.tgtPick = null;
       if (!pend || pend.kind === "act") {
-        if (S.modalOpen === "prompt") {
+        if (S.modalOpen === "prompt" || M.querySelector(".pickbar, .modal.soft")) {
           const hadPickbar = !!M.querySelector(".pickbar");
           M.textContent = ""; S.modalOpen = null; syncPickingAny();
           if (hadPickbar && S.lastTargetClick && performance.now() - S.lastTargetClick.t < 3500 && window.armClickGuard) {
             armClickGuard(S.lastTargetClick.x, S.lastTargetClick.y, 850);
           }
+        } else {
+          syncPickingAny();
         }
         return;
       }
-      if (S.pendId === pend.id && S.modalOpen === "prompt") return;   // 已畫過
+      if (S.pendId === pend.id && S.modalOpen === "prompt") {
+        const stuckDisabled = !S.submittingId && S.submittedId !== pend.id && [...M.querySelectorAll(".dlg .decline-row button")].some(b => b.disabled);
+        if (!stuckDisabled) return;   // 已畫過
+      }
       if (S.pendId !== pend.id) S.multi = new Set();
       S.pendId = pend.id; S.modalOpen = "prompt"; M.textContent = ""; S.promptAt = performance.now();
       if (pend.kind === "skill" && pend.options.some(o => o.target && o.target.kind === "player")) { renderTwoStep(pend, M); return; }
@@ -8173,8 +8231,13 @@
         noteAction(s0);
         if (window.SGS_FX) SGS_FX.onLine(s0, quiet);
       }
-      while (L.children.length > 180) L.firstElementChild.remove();
-      if (follow) { logProgScroll = performance.now(); L.scrollTop = L.scrollHeight; if (window._syncLogTop) window._syncLogTop(L.scrollTop); }
+      let trimmed = false;
+      while (L.children.length > 180) { L.firstElementChild.remove(); trimmed = true; }
+      if (trimmed) { logProgScroll = performance.now(); if (window._syncLogTop) window._syncLogTop(L.scrollTop); }
+      if (follow) {
+        logProgScroll = performance.now(); L.scrollTop = L.scrollHeight; if (window._syncLogTop) window._syncLogTop(L.scrollTop);
+        requestAnimationFrame(() => { const f = $("#follow"); if (f && f.checked && L.isConnected) { logProgScroll = performance.now(); L.scrollTop = L.scrollHeight; if (window._syncLogTop) window._syncLogTop(L.scrollTop); } });
+      }
     }
     const LOG_CARD_MAP = new WeakMap();
     function logCardImg(c) {
@@ -8185,18 +8248,28 @@
     }
     {
       const L = $("#log"), fb = $("#follow");
-      let lastLogTop = 0;
+      let lastLogTop = 0, userScrollAt = 0;
       window._syncLogTop = t => { lastLogTop = t; };
       if (fb) fb.addEventListener("change", () => {
-        if (fb.checked && L) { logProgScroll = performance.now(); L.scrollTop = L.scrollHeight; lastLogTop = L.scrollTop; }
+        if (fb.checked && L) {
+          const pin = () => {
+            if (!fb.checked || !L.isConnected) return;
+            logProgScroll = performance.now(); L.scrollTop = L.scrollHeight; lastLogTop = L.scrollTop;
+          };
+          pin();
+          requestAnimationFrame(() => { pin(); requestAnimationFrame(pin); });
+        }
       });
       if (L) {
+        L.addEventListener("wheel", e => { if (e.deltaY < 0) userScrollAt = performance.now(); }, { passive: true });
+        L.addEventListener("touchstart", () => { userScrollAt = performance.now(); }, { passive: true });
+        L.addEventListener("pointerdown", () => { userScrollAt = performance.now(); }, { passive: true });
         L.addEventListener("scroll", () => {
           const top = L.scrollTop;
-          if (!fb || performance.now() - logProgScroll < 120) { lastLogTop = top; return; }
+          if (!fb || performance.now() - logProgScroll < 450) { lastLogTop = top; return; }
           const atBottom = L.scrollHeight - top - L.clientHeight <= 28;
           if (atBottom) fb.checked = true;
-          else if (top < lastLogTop - 4) fb.checked = false;
+          else if (top < lastLogTop - 4 && performance.now() - userScrollAt < 800) fb.checked = false;
           lastLogTop = top;
         }, { passive: true });
         let ht = null, hx = 0, hy = 0;
@@ -8827,16 +8900,20 @@
       if (st.ranked === "newbie" && st.diff > 2) st.diff = 1;
       showOnline();
       const doStart = async () => {
+        if (S.restarting) return;
         saveSetup(st);
+        const sb = dlg.querySelector(".df button.primary");
+        if (sb) sb.disabled = true;
         const chars = [...seatBox.querySelectorAll("select[data-seat]")].map(s => s.value);
         const diffs = [...seatBox.querySelectorAll("select[data-dseat]")].map(s => +s.value);
         const humans = st.ranked === "ranked" ? Array.from({ length: st.n }, (_, i) => i) : [...seatBox.querySelectorAll("input[type=checkbox]")].map((x, i) => x.checked ? i : -1).filter(i => i >= 0);   // 段位模式: 全部座位開放,開始後再選參戰 / 觀戰
         S.restarting = true; S.epoch = (S.epoch || 0) + 1;
         clearGameViewState();
         try {
-          await api("/api/new", { players: st.n, human: st.human, humans, chars, variant: st.variant, lord: st.lord, mode: st.mode, role_mode: st.n < 4 ? "none" : st.rm, base_hp: st.hp, ranked: st.ranked === "ranked", newbie: st.ranked === "newbie", spec_all: st.ranked !== "ranked" && specAll.checked, difficulty: st.diff, diffs, seed: "", speed: +speed.value });
+          const r = await api("/api/new", { players: st.n, human: st.human, humans, chars, variant: st.variant, lord: st.lord, mode: st.mode, role_mode: st.n < 4 ? "none" : st.rm, base_hp: st.hp, ranked: st.ranked === "ranked", newbie: st.ranked === "newbie", spec_all: st.ranked !== "ranked" && specAll.checked, difficulty: st.diff, diffs, seed: "", speed: +speed.value });
+          if (r && r.ok === false) { toast(r.error || "無法開始遊戲"); if (sb) sb.disabled = false; return; }
           $("#speed").value = speed.value; $("#speedv").textContent = (+speed.value).toFixed(2) + "s";
-          M.textContent = ""; S.modalOpen = null;
+          M.textContent = ""; S.modalOpen = null; S.lobbyKey = null; S.pickKey = null;
         } finally {
           S.epoch = (S.epoch || 0) + 1; S.restarting = false; S.pollSv = null;
           poll(true);
@@ -9184,11 +9261,21 @@
           inviteFriendsBtn(true), backBtn(true),
           snap.is_host ? h("button", { type: "button", text: "↩ 返回新遊戲", title: "回到新遊戲設定畫面 (可以改成休閒模式或調整設定)", onclick: () => { S.setupOff = null; openSetup(); } }) : null),   // 房主專用
         rows,
-        snap.is_host ? h("div", { class: "row" }, h("button", { class: "primary", text: "開始遊戲", onclick: async () => { const r = await api("/api/start", {}); if (r && r.ok === false && /[一-鿿]/.test(r.error || "")) toast(r.error); poll(true); } })) :
+        snap.is_host ? h("div", { class: "row" }, h("button", {
+          type: "button", class: "primary", text: "開始遊戲", onclick: async ev => {
+            const btn = ev.currentTarget; btn.disabled = true; btn.textContent = "開始中…";
+            try {
+              const r = await api("/api/start", {});
+              if (r && r.ok === false) { if (/[一-鿿]/.test(r.error || "")) toast(r.error); btn.disabled = false; btn.textContent = "開始遊戲"; }
+              else { S.lobbyKey = null; S.pickKey = null; }
+            } catch (e) { btn.disabled = false; btn.textContent = "開始遊戲"; }
+            S.pollSv = null; await poll(true);
+          }
+        })) :
           h("div", { class: "meta", text: "👑 等待房主按下開始…" + (snap.host_name ? " (房主: " + snap.host_name + ")" : "") }))));
     }
     function renderLobby(snap) {
-      if (S.modalOpen === "setup") return;   // 房主正在看新遊戲設定: 不要被每次輪詢重畫的大廳蓋掉
+      if (S.modalOpen === "setup" && !(snap.picking && snap.pick)) return;   // 房主正在看新遊戲設定: 不要被每次輪詢重畫的大廳蓋掉 (進選將則立刻切換)
       S.handKey = null;
       if (snap.picking) { if (snap.pick_left != null) S.pickEnd = Date.now() + snap.pick_left * 1000; const k = JSON.stringify([snap.picking, snap.pick_spec, snap.pick_wait, snap.pick, snap.names, snap.avatars, snap.avstyles, snap.is_host, snap.host_name]); if (S.pickKey !== k || S.modalOpen !== "lobby") { S.pickKey = k; renderPicking(snap); } return; }
       S.pickKey = null;
@@ -9218,7 +9305,17 @@
         h("div", { style: { margin: "0 0 8px", display: "flex", gap: "8px", flexWrap: "wrap" } }, inviteFriendsBtn(), backBtn(),
           snap.is_host ? h("button", { type: "button", class: "mini-btn", text: "返回新遊戲", title: "回到新遊戲設定畫面 (可以改設定再開始)", onclick: () => { S.setupOff = null; openSetup(); } }) : null),
         rows,
-        snap.is_host ? h("div", { class: "row" }, h("button", { class: "primary", text: "開始遊戲", onclick: async () => { const r = await api("/api/start", {}); if (r && r.ok === false && /[一-鿿]/.test(r.error || "")) toast(r.error); poll(true); } })) :
+        snap.is_host ? h("div", { class: "row" }, h("button", {
+          type: "button", class: "primary", text: "開始遊戲", onclick: async ev => {
+            const btn = ev.currentTarget; btn.disabled = true; btn.textContent = "開始中…";
+            try {
+              const r = await api("/api/start", {});
+              if (r && r.ok === false) { if (/[一-鿿]/.test(r.error || "")) toast(r.error); btn.disabled = false; btn.textContent = "開始遊戲"; }
+              else { S.lobbyKey = null; S.pickKey = null; }
+            } catch (e) { btn.disabled = false; btn.textContent = "開始遊戲"; }
+            S.pollSv = null; await poll(true);
+          }
+        })) :
           h("div", { class: "meta", text: "👑 等待房主操作…" + (snap.host_name ? " (房主: " + snap.host_name + ")" : "") }));
       M.append(h("div", { class: "modal" }, dlg));
     }

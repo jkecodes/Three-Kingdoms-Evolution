@@ -524,6 +524,23 @@ ${S} input[type=range]::-moz-range-thumb{width:${round ? 18 : 12}px;height:${rou
 #cosdlg .tile.pvd{box-shadow:inset 0 0 0 2px var(--gold)}
 #cosdlg .pv{margin:0 0 12px}
 #cosdlg .pvseat{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:8px;background:rgba(18,40,72,.9);box-shadow:inset 0 0 0 1px #24557d}
+#cosdlg .anmic{width:54px;height:54px;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 0 0 1px rgba(255,255,255,.26),0 4px 12px rgba(0,0,0,.35);position:relative;overflow:hidden}
+#cosdlg .anmstage{position:relative;width:min(360px,100%);height:146px;margin:8px auto 10px;border-radius:12px;background:radial-gradient(ellipse at 50% 35%,rgba(36,64,104,.55),rgba(10,18,34,.92));box-shadow:inset 0 0 0 1px rgba(120,180,240,.28),0 8px 24px rgba(0,0,0,.36);display:flex;align-items:center;justify-content:space-between;padding:14px 18px;gap:10px;overflow:visible}
+#cosdlg .anmstage-cap{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);font-size:11px;color:rgba(210,228,255,.78);letter-spacing:.3px;white-space:nowrap;pointer-events:none}
+#cosdlg .anmmini{width:102px;border-radius:9px;padding:8px 9px;background:linear-gradient(160deg,rgba(24,46,82,.96),rgba(12,24,46,.96));box-shadow:inset 0 0 0 1px rgba(120,180,240,.38),0 4px 12px rgba(0,0,0,.42);display:flex;flex-direction:column;gap:5px;position:relative;z-index:1;flex:none}
+#cosdlg .anmmini.foe{background:linear-gradient(160deg,rgba(70,26,34,.92),rgba(32,12,18,.96));box-shadow:inset 0 0 0 1px rgba(255,120,130,.35),0 4px 12px rgba(0,0,0,.42)}
+#cosdlg .anmmini .mh{display:flex;align-items:center;gap:6px}
+#cosdlg .anmmini .mav{width:26px;height:26px;border-radius:50%;flex:none;background:radial-gradient(circle at 35% 30%,#7ec8ff,#204b82);border:1.5px solid rgba(255,255,255,.45);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:#fff}
+#cosdlg .anmmini.foe .mav{background:radial-gradient(circle at 35% 30%,#ff9898,#7b1e28)}
+#cosdlg .anmmini .mn{font-size:11px;font-weight:700;color:#eef5ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cosdlg .anmmini .mhp{display:flex;gap:3px}
+#cosdlg .anmmini .mhp i{flex:1;height:5px;border-radius:3px;background:#48d88a;box-shadow:0 0 4px rgba(72,216,138,.45)}
+#cosdlg .anmmini.foe .mhp i{background:#ff6b7a;box-shadow:0 0 4px rgba(255,107,122,.45)}
+#cosdlg .anmarrow{font-size:12px;color:rgba(200,225,255,.55);font-weight:700;letter-spacing:1px;user-select:none}
+#cosdlg .anmpills{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:0 auto 12px;max-width:400px}
+#cosdlg .anmpills button{padding:5px 11px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid rgba(120,180,240,.28);background:rgba(18,36,66,.75);color:var(--fg,#e9f1ff);cursor:pointer;transition:transform .16s cubic-bezier(.16,1,.3,1),background .16s,border-color .16s}
+#cosdlg .anmpills button:hover:not(:disabled){background:rgba(48,96,158,.85);border-color:rgba(120,210,255,.6);transform:translateY(-1px)}
+#cosdlg .anmpills button.on{background:linear-gradient(180deg,#46d6ff,#1b9fd6);color:#041c2c;border-color:#7ce4ff;font-weight:700}
 #cosdlg .tile.lock{opacity:.5}
 #cosdlg .tile .tn{font-size:12px;line-height:1.25}
 #cosdlg .tile .rq{font-size:10px;color:var(--dim);line-height:1.2}
@@ -1089,20 +1106,41 @@ ${S} input[type=range]::-moz-range-thumb{width:${round ? 18 : 12}px;height:${rou
           h("span", { class: "tn", text: (ok ? "" : "🔒 ") + x.n }), ok ? null : h("span", { class: "rq", text: rq(x) }), ok ? null : lockProg(x));
         });
         body = h("div", {}, h("div", { class: "meta", style: { marginBottom: "6px" }, text: `已解鎖 ${(CAT.boxes || []).filter(x => has("boxes", x.id)).length} / ${(CAT.boxes || []).length}` }), h("div", { class: "grid" }, ...sw), h("div", { class: "meta", style: { marginTop: "10px" }, text: "玩家框是牌桌上你的座位方塊外觀,所有玩家都看得到。有些要成就解鎖。每個框下面的 🎬 是推薦搭配的動畫特效。" }));
-      } else if (tab === "anim") {   // 動畫特效 (聲望限定): 進場 + 勝利 + 落敗,所有玩家都看得到
+      } else if (tab === "anim") {   // 動畫特效 (聲望限定): 進場 + 勝利 + 落敗 + 攻擊 + 扣血 + 回血 + 死亡
         const L = CAT.anims || [], A = window.SGS_ANIM, curv = sel.anim || "", tid = pv && pv.anim != null ? pv.anim : curv; const cb = sel.box || "classic";
-        const playPv = (id, kind) => { if (!A || !id) return; const e = document.getElementById("anmstage"); if (!e) return; A.preview(id, kind, A.rectOf(e)); };
+        const kindLabels = [["in", "進場"], ["win", "勝利"], ["lose", "落敗"], ["atk", "攻擊"], ["hurt", "扣血"], ["heal", "回血"], ["die", "死亡"]];
+        const playPv = (id, kind) => {
+          if (!A || !id) return;
+          const seatEl = document.getElementById("anmseat"), foeEl = document.getElementById("anmfoe"), stageEl = document.getElementById("anmstage");
+          const sRect = A.rectOf(seatEl || stageEl), fRect = foeEl ? A.rectOf(foeEl) : null;
+          if (sRect) A.preview(id, kind, sRect, fRect);
+          const cap = document.getElementById("anmcap");
+          const kl = (kindLabels.find(([k]) => k === kind) || [])[1] || kind;
+          if (cap) cap.textContent = `${animName(id)} · ${kl}`;
+          const pills = document.getElementById("anmpills");
+          if (pills) pills.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.k === kind));
+        };
         const sw = L.map(x => {
           const ok = has("anims", x.id), on = curv === x.id, th = A && A.THEMES[x.id];
+          const ic = h("span", { class: "anmic", "data-nm": "1", style: { background: th ? th.ic : "rgba(120,160,200,.14)" } });
+          if (A && A.emblem) ic.append(A.emblem(x.id, 38)); else ic.textContent = th ? th.g : "—";
           return h("button", {
             class: "tile" + (ok ? "" : " lock") + (on ? " sel" : "") + (pv && pv.anim === x.id ? " pvd" : ""), title: ok ? x.n : rq(x), "aria-pressed": on ? "true" : "false",
             onclick: async () => { if (!ok) { pv = needPv("anims", x, { anim: x.id }); render(); requestAnimationFrame(() => playPv(x.id, "in")); return; } pv = null; await post({ anim: x.id }); render(); requestAnimationFrame(() => playPv(x.id, "in")); },
-          }, h("span", { style: { width: "54px", height: "54px", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "26px", fontWeight: "900", color: "#fff", textShadow: "0 1px 4px rgba(0,0,0,.7)", background: th ? th.ic : "rgba(120,160,200,.18)", boxShadow: "inset 0 0 0 1px rgba(255,255,255,.25)" }, text: th ? th.g : "—" }),
-          h("span", { class: "tn", text: (ok ? "" : "🔒 ") + x.n }), ok ? null : h("span", { class: "rq", text: rq(x) }));
+          }, ic, h("span", { class: "tn", text: (ok ? "" : "🔒 ") + x.n }), ok ? null : h("span", { class: "rq", text: rq(x) }));
         });
-        const stage = h("div", { id: "anmstage", style: { height: "110px", width: "min(220px,70%)", margin: "10px auto 6px", borderRadius: "10px", background: "radial-gradient(ellipse at center,rgba(120,160,200,.16),rgba(120,160,200,.04))", boxShadow: "inset 0 0 0 1px rgba(120,160,200,.25)", display: "flex", alignItems: "center", justifyContent: "center" } },
-          h("span", { class: "meta", text: tid ? "點下面按鈕預覽" : "選一組動畫來預覽" }));
-        const btns = h("div", { style: { display: "flex", gap: "8px", justifyContent: "center", flexWrap: "wrap", marginBottom: "10px" } }, ...[["in", "▶ 進場"], ["win", "🏆 勝利"], ["lose", "🏳 落敗"], ["atk", "⚔ 攻擊"], ["hurt", "💥 扣血"], ["heal", "💚 回血"], ["die", "☠ 死亡"]].map(([k, n]) => h("button", { text: n, disabled: !tid, onclick: () => playPv(tid, k) })));
+        const pips = () => h("div", { class: "mhp" }, h("i"), h("i"), h("i"), h("i"));
+        const foeCard = h("div", { id: "anmfoe", class: "anmmini foe", "data-nm": "1" },
+          h("div", { class: "mh" }, h("span", { class: "mav", text: "敵" }), h("span", { class: "mn", text: "目標座位" })), pips());
+        const seatCard = h("div", { id: "anmseat", class: "anmmini", "data-nm": "1" },
+          h("div", { class: "mh" }, h("span", { class: "mav", text: "己" }), h("span", { class: "mn", text: "你的座位" })), pips());
+        if (window.SGS_BOX) SGS_BOX.apply(seatCard, cb);
+        const stage = h("div", { id: "anmstage", class: "anmstage", "data-nm": "1" },
+          foeCard,
+          h("span", { class: "anmarrow", text: "⚔ ◀" }),
+          seatCard,
+          h("span", { id: "anmcap", class: "anmstage-cap", text: tid ? `${animName(tid)} · 點下方事件按鈕預覽` : "選一組動畫來預覽" }));
+        const btns = h("div", { id: "anmpills", class: "anmpills" }, ...kindLabels.map(([k, n]) => h("button", { "data-k": k, text: n, disabled: !tid, onclick: () => playPv(tid, k) })));
         body = h("div", {}, stage, btns, h("div", { class: "meta", style: { marginBottom: "6px" }, text: `已擁有 ${L.filter(x => has("anims", x.id)).length} / ${L.length}` }), h("div", { class: "grid" }, ...sw));
       } else if (tab === "cardbg" || tab === "cardback") {   // 卡面 (你的牌的底色風格) / 卡背: 其他玩家看得到
         const isBg = tab === "cardbg", kind = isBg ? "cardbgs" : "cardbacks", L = CAT[kind] || [], curv = (isBg ? sel.cardbg : sel.cardback) || "classic";
