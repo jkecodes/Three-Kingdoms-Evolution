@@ -1360,6 +1360,8 @@ class Manager:
         if lesson:
             g.scn = lambda gg, L=lesson: lessons.apply(gg, L)
         self.game, self.lobby = g, False
+        self.paused = False
+        self._step_ev.clear()
         self.game_t0 = time.time()
         self.thread = threading.Thread(target=self._run, args=(g,), daemon=True)
         self.thread.start()
@@ -1604,12 +1606,13 @@ class Manager:
         if not self.is_host(d.get("tok")):
             return {"ok": False, "error": "only host"}
         if "pause" in d:
-            self.paused = bool(d["pause"])
+            can_pause = self.game is not None and not self.lobby and not self.picking and getattr(self.game, "winner", None) is None
+            self.paused = bool(d["pause"]) if can_pause else False
         if "speed" in d:
             self.speed = max(0.05, float(d["speed"]))
         if d.get("step"):
             self._step_ev.set()
-        return {"ok": True}
+        return {"ok": True, "paused": self.paused}
 
     # ---------- 人類決策 ----------
     ASK_LONG = 90      # 出牌階段、偽裝選武將的時限

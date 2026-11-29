@@ -121,13 +121,24 @@ def card_dict(c):
     if isinstance(c, ViewCard):
         d["as"] = c.name
         d["real"] = real.name
-        d["text"] = f"{d['bolt']}{c.color}{full_name(c.name)}(←{bolt_name(real.name)})"
-        d["as_full"], d["real_full"] = bolt_name(c.name), bolt_name(real.name)
-        if c.kind == "armor":   # 手牌當作防具裝備 (張遼): 詳細資訊顯示防具本身,並註明原本是哪張牌
-            d["img"] = card_img(c.name, c.color)
-            d["desc"] = desc_body(DESC.get(c.name, "")) + (f"\n(張遼: 由 {c.color}{full_name(real.name)} 當作{c.name}裝備,離開裝備欄會變回原本的牌)"
-                                                  f"\n原本的牌 — {full_name(real.name)}: {desc_body(DESC.get(real.name, ''))}")
-            d["tp"], d["rng"] = type_label(c.name, c.kind), range_label(c.name)
+        extra = getattr(c, "extra", None)
+        if extra is not None:
+            e_real = getattr(extra, "orig", extra)
+            src_txt = f"{real.color}{bolt_name(real.name)}+{e_real.color}{bolt_name(e_real.name)}"
+            d["img"] = card_img("丈八蛇矛", "黑") or card_img(c.name, "紅")
+            d["real2"] = e_real.name
+            d["as_full"] = bolt_name(c.name)
+            d["real_full"] = f"丈八:{src_txt}"
+            d["text"] = f"{d['bolt']}{c.color}{full_name(c.name)}(丈八蛇矛←{src_txt})"
+            d["desc"] = desc_body(DESC.get("丈八蛇矛", "")) + f"\n(由 {src_txt} 兩張牌當作無色殺使用)"
+        else:
+            d["text"] = f"{d['bolt']}{c.color}{full_name(c.name)}(←{bolt_name(real.name)})"
+            d["as_full"], d["real_full"] = bolt_name(c.name), bolt_name(real.name)
+            if c.kind == "armor":   # 手牌當作防具裝備 (張遼): 詳細資訊顯示防具本身,並註明原本是哪張牌
+                d["img"] = card_img(c.name, c.color)
+                d["desc"] = desc_body(DESC.get(c.name, "")) + (f"\n(張遼: 由 {c.color}{full_name(real.name)} 當作{c.name}裝備,離開裝備欄會變回原本的牌)"
+                                                      f"\n原本的牌 — {full_name(real.name)}: {desc_body(DESC.get(real.name, ''))}")
+                d["tp"], d["rng"] = type_label(c.name, c.kind), range_label(c.name)
     return d
 
 

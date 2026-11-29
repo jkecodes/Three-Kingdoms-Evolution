@@ -1124,14 +1124,23 @@
 
     #cardinfo .modal.info-pop {
       pointer-events: none;
-      background: rgba(2, 6, 14, .28);
-      backdrop-filter: none
+      background: rgba(2, 6, 14, .24);
+      backdrop-filter: none;
+      align-items: flex-start;
+      padding: 56px 16px 250px
     }
 
     #cardinfo .modal.info-pop .ci,
     #cardinfo .modal.info-pop .cidual {
-      pointer-events: auto;
-      cursor: pointer
+      pointer-events: none;
+      max-height: calc(100vh / var(--uz) - 310px);
+      overflow: hidden
+    }
+
+    #cardinfo .modal.info-pop .ci img {
+      width: auto;
+      max-width: 170px;
+      max-height: calc(100vh / var(--uz) - 350px)
     }
 
     .ci {
@@ -3984,9 +3993,15 @@
 
     .piles {
       display: flex;
-      gap: 14px;
+      gap: 24px;
       justify-content: center;
+      align-items: flex-start;
+      flex-wrap: wrap;
       margin-top: 8px
+    }
+
+    .piles.pchain {
+      margin-top: 6px
     }
 
     .pile {
@@ -4138,16 +4153,22 @@
         transition: transform .25s ease
       }
 
-      body:not(.picking) #hand:hover,
+      body:not(.picking):not(.picking-any) #hand:hover,
       #bottom.open #hand,
-      body:not(.picking) #bottom:has(#bar:hover) #hand {
+      body:not(.picking):not(.picking-any) #bottom:has(#bar:hover) #hand {
         transform: none
       }
 
-      body.picking #bottom:not(.open) #hand {
+      body.picking #bottom:not(.open) #hand,
+      body.picking-any #bottom:not(.open) #hand {
         transform: translateY(152px) !important;
         pointer-events: none !important;
         opacity: .32
+      }
+
+      #hand.rising,
+      #hand.rising * {
+        pointer-events: none !important
       }
 
       #hand {
@@ -4201,9 +4222,18 @@
         bottom: 224px
       }
 
-      body:has(#bottom.open:not(.spec)):not(.picking-me) #center {
-        top: calc(50% - 130px);
-        scale: .75
+      body:has(#bottom:not(.spec)) #center:not(:has(#winner)) {
+        top: calc(50% - 22px);
+        --cs: .78
+      }
+
+      body:has(#bottom:not(.spec)) #center:not(:has(#winner)):has(.pchain) {
+        --cs: .68
+      }
+
+      body:has(#bottom.open:not(.spec)):not(.picking-me) #center:not(:has(#winner)) {
+        top: calc(50% - 41px);
+        --cs: .62
       }
 
       /* 確定 / 使用等按鈕永遠在手牌 (含滑過放大的牌) 上面 */
@@ -4216,6 +4246,14 @@
       }
 
       body.hide-side .modal.soft {
+        right: 0
+      }
+
+      #cardinfo .modal.info-pop {
+        right: 390px
+      }
+
+      body.hide-side #cardinfo .modal.info-pop {
         right: 0
       }
 
@@ -4334,7 +4372,7 @@
     }
 
     #center {
-      transform: translate(-50%, -50%) translate(var(--px, 0px), var(--py, 0px))
+      transform: translate(-50%, -50%) translate(var(--px, 0px), var(--py, 0px)) scale(var(--cs, 1))
     }
 
     #tablewrap.dragging,
@@ -4590,13 +4628,15 @@
     }
 
     #tablewrap .panhint {
-      position: fixed;
-      left: 8px;
-      bottom: 4px;
-      z-index: 13;
+      position: absolute;
+      top: 10px;
+      right: 12px;
+      left: auto;
+      bottom: auto;
+      z-index: 4;
       font-size: 12px;
       color: #7fb7dd;
-      opacity: .75;
+      opacity: .72;
       pointer-events: none
     }
 
@@ -7311,12 +7351,11 @@
       const c = (S.roster || []).find(x => x.name === p.char);
       const box = $("#cardinfo"); box.textContent = "";
       if (!c) return;
-      const closeCard = ev => { ev.stopPropagation(); if (window.armClickGuard) armClickGuard(ev.clientX, ev.clientY); box.textContent = ""; };
       if (p.disguise && !p.dg_flip && (!p.flipped || p.disguise_kind === "disguise")) {
         const d = (S.roster || []).find(x => x.name === p.disguise);
         if (d) {
           const stt = [`體力 ${p.hp}/${p.maxhp}`, `手牌 ${p.hand_n}`]; if (p.role !== "?" && p.role !== "無") stt.push(p.role);
-          box.append(h("div", { class: "modal info-pop" }, h("div", { class: "cidual", onclick: closeCard, style: { display: "flex", gap: "14px", flexWrap: "wrap", justifyContent: "center", maxHeight: "calc(92vh / var(--uz))", overflow: "auto" } },
+          box.append(h("div", { class: "modal info-pop" }, h("div", { class: "cidual", style: { display: "flex", gap: "14px", flexWrap: "wrap", justifyContent: "center", maxHeight: "calc(100vh / var(--uz) - 310px)", overflow: "auto" } },
             charBody(d, p.disguise_kind === "alias" ? `化身為 · 這回合擁有他的技能` : `偽裝成 · 這回合擁有他的技能`, p.disguise_kind === "alias" ? "🌀 化身為" : "🎭 偽裝成"), charBody(c, `原本的武將 · 體力上限 ${c.maxhp} · 目前: ${stt.join(" / ")}`, "原本的武將", p))));
           return;
         }
@@ -7324,7 +7363,7 @@
       const st = [`體力 ${p.hp}/${p.maxhp}`, `手牌 ${p.hand_n}`];
       if (p.role !== "?" && p.role !== "無") st.push(p.role);
       if (p.chained) st.push("橫置"); if (p.disguise && p.disguise_kind === "disguise" ? p.dg_flip : p.flipped) st.push("翻面"); if (!p.alive) st.push("已陣亡");
-      const body = h("div", { class: "ci char", onclick: closeCard }, c.img ? h("img", { src: gi(c.img) }) : "",
+      const body = h("div", { class: "ci char" }, c.img ? h("img", { src: gi(c.img) }) : "",
         h("div", {}, h("h3", { text: `${c.faction} ${c.name}` }), h("div", { class: "meta", text: `體力上限 ${c.maxhp} · 目前: ${st.join(" / ")}` }),
           c.skills.map((s, i) => h("p", { class: "sk", text: /^\d+[.、]/.test(s) || c.skills.length < 2 ? s : (i + 1) + ". " + s })),
           ...borrowNodes(p)));
@@ -7336,7 +7375,7 @@
     }
     function showCardInfo(c) {
       const box = $("#cardinfo"); box.textContent = "";
-      const body = h("div", { class: "ci", onclick: ev => { ev.stopPropagation(); if (window.armClickGuard) armClickGuard(ev.clientX, ev.clientY); box.textContent = ""; } }, c.img ? bigImg(c) : "",
+      const body = h("div", { class: "ci" }, c.img ? bigImg(c) : "",
         h("div", {}, h("h3", { text: c.text || c.color + c.name }), h("p", { text: c.desc })));
       box.append(h("div", { class: "modal info-pop" }, body));
     }
@@ -7522,6 +7561,9 @@
     (() => {   // 成員列表 / 聊天室等任何重畫都一樣: 循環動畫 (頭貼特效) 對齊文件時間軸,不會被重置
       let q = 0; new MutationObserver(() => { if (!q) q = requestAnimationFrame(() => { q = 0; syncAnims(document.body); }); }).observe(document.body, { childList: true, subtree: true });
     })();
+    function syncPickingAny() {
+      document.body.classList.toggle("picking-any", !!(S.tgtPick || $("#modal .pickbar")));
+    }
     function renderTable0(snap) {
       bindHover();
       const T = $("#table");
@@ -7559,6 +7601,7 @@
       const pickMe = passClick && snap.viewer != null && targetIdx.has(snap.viewer);
       document.body.classList.toggle("picking", passClick);
       document.body.classList.toggle("picking-me", pickMe);
+      syncPickingAny();
       if (needBuild) {
         S.tableKey = tk;
         T.textContent = "";
@@ -7735,7 +7778,9 @@
         if (o && j && o.card && o.card.name === "殺" && o.target) { S.afterJiu = { group: String(o.group), tgt: JSON.stringify(o.target), old: id, t: Date.now() }; S.jiuOn = false; choice = [j.i]; }
       }
       S.submittingId = id;
-      if (window.armClickGuard) armClickGuard();
+      S.submittedId = id;
+      if (S.lastPtr) S.lastTargetClick = { x: S.lastPtr.x, y: S.lastPtr.y, t: performance.now() };
+      if (window.armClickGuard) armClickGuard(null, null, 850);
       if (S.pendId === id) {
         document.querySelectorAll("#modal .dlg button, #modal .pickbar button").forEach(b => { b.disabled = true; });
         document.querySelectorAll("#modal .card.ok").forEach(c => { c.style.pointerEvents = "none"; c.dataset.submitting = "1"; });
@@ -7746,12 +7791,15 @@
       }
       S.picked = null; S.multi = new Set(); S.tgtPick = null;
       try {
+        clearTimeout(S.postSubT1); clearTimeout(S.postSubT2);
         const r = await api("/api/answer", { id, choice });
         if (r && r.ok === false) {
           if (r.error === "no such request") toast("此詢問已逾時或結束");
           else toast("操作失敗: " + r.error);
         }
         poll(true);
+        S.postSubT1 = setTimeout(() => { if (ROOM && !S.restarting && (!S.snap || !S.snap.pending)) poll(true); }, 180);
+        S.postSubT2 = setTimeout(() => { if (ROOM && !S.restarting && (!S.snap || !S.snap.pending)) poll(true); }, 450);
       } finally {
         if (S.submittingId === id) S.submittingId = null;
       }
@@ -7775,10 +7823,20 @@
       S.handKey = hk;
       const H = $("#hand"), B = $("#bar"), WB = $("#waitbar"), bot = $("#bottom"), wasOpen = bot.classList.contains("open"); H.textContent = ""; B.textContent = ""; WB.style.display = "none";
       bot.classList.toggle("spec", !me);
+      if (S.submittedId && (!snap.pending || snap.pending.id !== S.submittedId)) S.submittedId = null;
       const keepHandOpen = !S.tgtPick || (S.tgtPick.opts && S.tgtPick.opts[0] && S.tgtPick.opts[0].card && S.tgtPick.opts[0].card.name === "丈八蛇矛-雙牌當殺");
-      const inFlight = !!(snap.pending && S.submittingId === snap.pending.id);
+      const inFlight = !!(snap.pending && (S.submittingId === snap.pending.id || S.submittedId === snap.pending.id));
       const nowOpen = !!(me && snap.pending && snap.pending.kind === "act" && keepHandOpen && !inFlight);
       bot.classList.toggle("open", nowOpen);
+      syncPickingAny();
+      if (!wasOpen && nowOpen) {
+        H.classList.add("rising");
+        clearTimeout(S.riseT);
+        S.riseT = setTimeout(() => { const hEl = $("#hand"); if (hEl) hEl.classList.remove("rising"); }, 300);
+        if (S.lastTargetClick && performance.now() - S.lastTargetClick.t < 3500 && window.armClickGuard) {
+          armClickGuard(S.lastTargetClick.x, S.lastTargetClick.y, 850);
+        }
+      }
       if (wasOpen !== nowOpen && S.snap === snap) { S.tableKey = null; renderTable(snap); }
       if (!me) { B.append(h("span", { class: "meta", text: "觀戰模式: 可在左上調整速度、暫停、單步;右側 AI 思考可看每個決定的理由。" })); return; }
       const pend = snap.pending;
@@ -7832,7 +7890,7 @@
       }
       if (pend.kind === "act") {
         const tp = S.tgtPick;
-        const redraw = () => { renderHand(S.snap); renderTable(S.snap); };
+        const redraw = () => { S.handKey = null; renderHand(S.snap); renderTable(S.snap); };
         if (tp) {   // 第二步: 選對象 (場上玩家外框發光,直接點;其他選項則列成按鈕)
           B.append(jiuBtn(tp.opts));
           B.append(h("span", { class: "pr", text: tp.eq ? tp.label + " — 請點擊發光的裝備 (或下方按鈕)" : tp.list ? tp.label + " — 請選擇" : tpText(tp) }));
@@ -7874,12 +7932,12 @@
           const nm = c0 ? (c0.text || c0.name) : opts[0].label;
           B.append(jiuBtn(opts));
           const ks = kindsOf(opts);
-          if (ks.size > 1) ks.forEach((os, k) => { const c1 = os[0].card, lab = k ? "當作 " + (c1.as_full || c1.as) : "使用 " + (c1.real_full || c1.text || c1.name); B.append(h("button", { class: "primary", text: lab, onclick: () => { S.tgtPick = null; beginTarget(os); if (S.tgtPick) { S.handKey = null; renderHand(S.snap); renderTable(S.snap); } else use(os, lab); } })); });
+          if (ks.size > 1) ks.forEach((os, k) => { const c1 = os[0].card, lab = k ? "當作 " + (c1.as_full || c1.as) : "使用 " + (c1.real_full || c1.text || c1.name); B.append(h("button", { type: "button", "data-i": String(os[0].i), class: "primary", text: lab, onclick: () => { S.tgtPick = null; beginTarget(os); if (S.tgtPick) redraw(); else use(os, lab); } })); });
           else if (opts.length > 1 && !opts.every(o => o.target && (o.target.kind === "player" || o.target.kind === "equip" || o.target.kind === "multi" || o.target.kind === "move")))   // 同一張牌有好幾種功能 (不是選對象): 第一次點就把每種功能列成按鈕,不要等按了「使用」才再選
-            opts.forEach(o => B.append(h("button", { class: "primary", text: o.label || ("使用 " + nm), onclick: () => use([o], o.label || ("使用 " + nm)) })));
-          else if (!(opts.every(tpPl) || opts.every(tpMulti) || opts.every(tpMv))) { const k1 = [...ks.keys()][0], asN = k1 ? "當作 " + (c0.as_full || c0.as) + " 使用" : "使用 " + nm; B.append(h("button", { class: "primary", text: asN, onclick: () => use(opts, asN) })); }   // 只有技能轉換能用 (例如關羽的閃 / 桃): 明講是當作什麼牌
+            opts.forEach(o => B.append(h("button", { type: "button", "data-i": String(o.i), class: "primary", text: o.label || ("使用 " + nm), onclick: () => use([o], o.label || ("使用 " + nm)) })));
+          else if (!(opts.every(tpPl) || opts.every(tpMulti) || opts.every(tpMv))) { const k1 = [...ks.keys()][0], asN = k1 ? "當作 " + (c0.as_full || c0.as) + " 使用" : "使用 " + nm; B.append(h("button", { type: "button", "data-i": String(opts[0].i), class: "primary", text: asN, onclick: () => use(opts, asN) })); }   // 只有技能轉換能用 (例如關羽的閃 / 桃): 明講是當作什麼牌
         }
-        B.append(h("button", { text: "結束出牌", style: { marginLeft: "10px" }, onclick: () => submit(pend.id, []) }));
+        B.append(h("button", { type: "button", text: "結束出牌", style: { marginLeft: "10px" }, onclick: () => submit(pend.id, []) }));
         syncActCountdown(snap);
       }
     }
@@ -7998,10 +8056,19 @@
     }
     function renderPrompt0(snap) {
       const pend = snap.pending, M = $("#modal");
-      if (!pend || pend.kind === "act") { if (S.modalOpen === "prompt") { M.textContent = ""; S.modalOpen = null; } return; }
+      if (!pend || pend.kind === "act") {
+        if (S.modalOpen === "prompt") {
+          const hadPickbar = !!M.querySelector(".pickbar");
+          M.textContent = ""; S.modalOpen = null; syncPickingAny();
+          if (hadPickbar && S.lastTargetClick && performance.now() - S.lastTargetClick.t < 3500 && window.armClickGuard) {
+            armClickGuard(S.lastTargetClick.x, S.lastTargetClick.y, 850);
+          }
+        }
+        return;
+      }
       if (S.pendId === pend.id && S.modalOpen === "prompt") return;   // 已畫過
       if (S.pendId !== pend.id) S.multi = new Set();
-      S.pendId = pend.id; S.modalOpen = "prompt"; M.textContent = ""; S.promptAt = Date.now();
+      S.pendId = pend.id; S.modalOpen = "prompt"; M.textContent = ""; S.promptAt = performance.now();
       if (pend.kind === "skill" && pend.options.some(o => o.target && o.target.kind === "player")) { renderTwoStep(pend, M); return; }
       if (pend.kind === "target" && pend.options.length && pend.options.every(o => o.target && o.target.kind === "player")) {   // 選目標: 直接點場上的玩家 (可選的外框發光)
         S.tgtPick = { pend: pend.id, opts: pend.options, label: pend.prompt, chosen: [] };
@@ -8017,6 +8084,7 @@
           pb.append(h("button", { class: "primary", text: `選自己 (P${meIdx})`, onclick: () => { const o = pend.options.find(x => x.target && x.target.idx === meIdx); S.tgtPick = null; if (o) submit(pend.id, [o.i]); } }));
         }
         M.append(pb);
+        syncPickingAny();
         renderTable(snap); return;
       }
       if (pend.kind === "pick" && pend.options.length && pend.options.every(o => o.target && (o.target.kind === "zone" || o.target.kind === "zonehand"))) {   // 拆 / 順等選對方的牌: 直接點場上發光的牌
@@ -8028,11 +8096,12 @@
         S.tgtPick = { pend: pend.id, opts: pend.options, label: pend.prompt, zone: true, chosen: [] };
         const hd = pend.options.find(o => o.target.kind === "zonehand");
         M.append(h("div", { class: "pickbar" }, h("b", { text: `${pend.prompt} — 請點擊發光的牌` }), hd ? h("button", { class: "primary", text: "對方的一張手牌 (隨機)", onclick: () => { S.tgtPick = null; submit(pend.id, [hd.i]); } }) : ""));
+        syncPickingAny();
         renderTable(snap); return;
       }
       if (pend.kind === "chain" && pend.options.length && pend.options.every(o => o.target && o.target.kind === "player")) {   // 鐵索連環: 點場上玩家
         S.tgtPick = { pend: pend.id, opts: pend.options, label: pend.prompt, chain: true, chosen: [] };
-        chainBar(S.tgtPick, pend); renderTable(snap); return;
+        chainBar(S.tgtPick, pend); syncPickingAny(); renderTable(snap); return;
       }
       if (pend.kind === "mode" && /^(偽裝|複製技能|左慈-化身)/.test(pend.prompt) && S.roster) { renderDisguise(pend, M); return; }
       const multi = pend.max > 1 || (pend.min === 0 && pend.max >= 1 && pend.kind !== "respond");
@@ -8051,6 +8120,9 @@
       const dec = h("div", { class: "row decline-row" });
       pend.options.forEach(o => {
         const toggle = () => {
+          if (!multi && performance.now() - (S.promptAt || 0) < 240 && S.lastTargetClick && S.lastPtr &&
+              performance.now() - S.lastTargetClick.t < 450 &&
+              Math.hypot(S.lastPtr.x - S.lastTargetClick.x, S.lastPtr.y - S.lastTargetClick.y) < 36) return;
           if (!multi) return submit(pend.id, [o.i]);
           if (S.multi.has(o.i)) S.multi.delete(o.i); else if (S.multi.size < need) S.multi.add(o.i);
           box.querySelectorAll("[data-i]").forEach(x => x.classList.toggle("picked", S.multi.has(+x.dataset.i)));
@@ -8058,6 +8130,7 @@
         };
         const el = o.card ? cardEl(o.card, "ok", toggle) : h("button", { type: "button", text: o.label, onclick: toggle });
         el.dataset.i = o.i;
+        el.dataset.cid = o.card ? String(o.card.id) : "";
         if (o.card) el.title = o.label;
         (!multi && isDecline(o) ? dec : box).append(el);
       });
@@ -8817,7 +8890,7 @@
         const holder = h("div", { class: "tholder" }), grid = h("div", { class: "tgrid" });
         let page = 1, inDetail = false;
         const tiles = [];
-        const DESC = { "mode": ["不影響段位積分,可以自由調整所有設定", "贏了加段位積分、輸了扣積分;武將全隨機,部分設定固定", "只有 12 位簡單武將和 10 種常見錦囊,不計積分,最適合第一次玩"], "diff": ["段位模式贏了 +10 分", "段位模式贏了 +18 分", "段位模式贏了 +25 分", "段位模式贏了 +32 分", "段位模式贏了 +40 分"], "hp": ["所有武將體力上限 −2 (原本 4 血的變 2 血)", "所有武將體力上限 −1", "預設值,武將維持原本的體力", "所有武將體力上限 +1", "所有武將體力上限 +2", "所有武將體力上限 +4", "所有武將體力上限 +6"], "gmode": ["武將不變", "第 2 輪起,每個回合隨機換一位武將", "沒有身分,每人暗中有一個目標,先親手殺死目標者勝", "藏著一個叛徒,陣亡會公布身分;叛徒死了好人勝 (4 人以上)", "分紅藍兩邊 (4 / 6 / 8 / 10 人),先殺死對方主公者勝;全部人的陣營都公開", "分紅藍兩邊,只有兩位主公公開,靠行為判斷隊友 (陣亡才翻開)"], "rmode": ["標準身分局: 主公、忠臣、反賊、內奸各有勝利條件", "沒有身分,各打各的", "每個人的身分一開始就公開", "不公開主公的身分,要自己判斷誰是主公"] };   // 左右切換選項時,下方顯示該選項的說明 (依第幾個選項)
+        const DESC = { "mode": ["不影響段位積分,可以自由調整所有設定", "贏了加段位積分、輸了扣積分；武將全隨機，部分設定固定", "只有 12 位簡單武將和 10 種常見錦囊,不計積分,最適合第一次玩"], "diff": ["段位模式贏了 +10 分", "段位模式贏了 +18 分", "段位模式贏了 +25 分", "段位模式贏了 +32 分", "段位模式贏了 +40 分"], "hp": ["所有武將體力上限 −2 (原本 4 血的變 2 血)", "所有武將體力上限 −1", "預設值,武將維持原本的體力", "所有武將體力上限 +1", "所有武將體力上限 +2", "所有武將體力上限 +4", "所有武將體力上限 +6"], "gmode": ["武將不變", "第 2 輪起,每個回合隨機換一位武將", "沒有身分,每人暗中有一個目標,先親手殺死目標者勝", "藏著一個叛徒,陣亡會公布身分;叛徒死了好人勝 (4 人以上)", "分紅藍兩邊 (4 / 6 / 8 / 10 人),先殺死對方主公者勝;全部人的陣營都公開", "分紅藍兩邊,只有兩位主公公開,靠行為判斷隊友 (陣亡才翻開)"], "rmode": ["標準身分局: 主公、忠臣、反賊、內奸各有勝利條件", "沒有身分,各打各的", "每個人的身分一開始就公開", "不公開主公的身分,要自己判斷誰是主公"] };   // 左右切換選項時,下方顯示該選項的說明 (依第幾個選項)
         const descOf = (t, ctx) => {
           const k = t.d.k;
           if (k === "count") return ctx.ai < 0 ? "" : ctx.ai <= 1 ? "2~3 人固定為無身分,各打各的" : ctx.ai <= 3 ? "有身分: 主公、忠臣、反賊、內奸" : "人多的局,反賊和忠臣更多";
@@ -9060,7 +9133,15 @@
           c.img ? h("img", { src: gi(c.img) }) : "", h("b", { text: `${c.faction} ${c.name}` }), h("span", { class: "meta", text: ` ${c.maxhp}體力` }),
           (c.tags || []).length || c.rec ? h("div", { class: "ptags" }, ...(c.tags || []).map(t => h("span", { class: "ptag", text: t })), c.rec ? h("span", { class: "recb", title: "適合你這個身分的定位", text: "⭐ 推薦" }) : "") : "",
           c.skills.map(s => h("div", { class: "sk", text: s })),
-          h("button", { class: "primary", text: "選這位", onclick: async () => { try { if (window.SGS_FX) SGS_FX.sfx("pickChoose"); } catch (e) { } await api("/api/pick", { name: c.name }); S.lobbyKey = null; poll(true); } }))));
+          h("button", {
+            class: "primary", "data-i": c.name, text: "選這位", onclick: async ev => {
+              const btn = ev.currentTarget;
+              row.querySelectorAll("button").forEach(b => { b.disabled = true; });
+              btn.textContent = "已選擇…";
+              try { if (window.SGS_FX) SGS_FX.sfx("pickChoose"); } catch (e) { }
+              await api("/api/pick", { name: c.name }); S.lobbyKey = null; poll(true);
+            }
+          }))));
         dlg.append(row);
       } else {
         dlg.append(h("h3", { text: snap.pick_spec ? "玩家選擇武將中" : "你已選好武將" }), h("div", { class: "meta" }, "等待還沒選的玩家: ", whoList(snap.pick_wait || [])));
@@ -9205,7 +9286,8 @@
         S.roomNow = snap.room_name;
         if (window.SGS_LESSON) SGS_LESSON.sync(snap);   // 練習關卡的步驟列 (不是關卡就移除)
         if (snap.room_name) $("#roomname").textContent = "「" + snap.room_name + "」";
-        for (const id of ["#bNew", "#bPause", "#bStep", "#speed"]) { $(id).disabled = !snap.is_host; $(id).title = snap.is_host ? "" : "只有房主可以操作"; }
+        for (const id of ["#bNew", "#speed"]) { $(id).disabled = !snap.is_host; $(id).title = snap.is_host ? "" : "只有房主可以操作"; }
+        syncPauseBtn(snap);
         syncSpeed(snap);
         syncRanked(snap);
         S.online = snap.online; S.hostName = snap.host_name; showOnline(); showHostBar(snap); handleEvents(snap.events);
@@ -9248,8 +9330,8 @@
         // 篩選下拉
         const f = $("#thf");
         if (f.options.length !== snap.players.length + 1) { f.textContent = ""; f.append(h("option", { value: "", text: "全部玩家" })); snap.players.forEach(p => f.append(h("option", { value: p.idx, text: "P" + p.idx + " " + (p.char || "") }))); }
-        $("#bPause").textContent = snap.paused ? "繼續" : "暫停"; document.body.classList.toggle("paused", !!snap.paused);
-        for (const id of ["#bNew", "#bPause", "#bStep", "#speed"]) { $(id).disabled = !snap.is_host; $(id).title = snap.is_host ? "" : "只有房主可以操作"; }
+        syncPauseBtn(snap);
+        for (const id of ["#bNew", "#speed"]) { $(id).disabled = !snap.is_host; $(id).title = snap.is_host ? "" : "只有房主可以操作"; }
         syncSpeed(snap);
         syncRanked(snap);
         $("#status").classList.remove("err"); $("#status").textContent = "";
@@ -9281,38 +9363,52 @@
     document.addEventListener("click", () => { $("#prev").style.display = "none"; }, true);
     document.addEventListener("mousemove", e => { const P = $("#prev"); if (P.style.display === "block" && !(e.target.closest && e.target.closest(".hasprev"))) P.style.display = "none"; });
     /* 桌面滑鼠單擊保護 + 說明浮層無感關閉 + 防收合後點擊穿透 */
-    function armClickGuard(x, y) {
+    function armClickGuard(x, y, ms) {
       const gx = x != null ? x : (S.lastPtr ? S.lastPtr.x : null);
       const gy = y != null ? y : (S.lastPtr ? S.lastPtr.y : null);
       if (gx == null || gy == null) return;
-      S.clickGuard = { x: gx, y: gy, t: performance.now() };
+      S.clickGuard = { x: gx, y: gy, t: performance.now(), ms: ms || 650 };
     }
     (() => {
       const ACT_SEL = ".modal button, #cardinfo button, #rooms button, #modal .dlg button, #modal .pickbar button, #modal .card.ok, #modal2 .dlg button, #bar button, #hand .card.ok, #center .rematch, #center .ngb button, .seatask button, .pk button, #top button, #tabs button, #mnav button, #gset button, #table .pl.target, .modal.soft .dlg h3";
       const PASS_GUARD_SEL = "#hand, #table .pl .ph, #table .eq, #center .pile";
       const shouldEatPassThrough = e => {
         const g = S.clickGuard;
-        if (!g || performance.now() - g.t >= 380 || Math.hypot(e.clientX - g.x, e.clientY - g.y) > 34) return false;
+        if (!g || performance.now() - g.t >= (g.ms || 650) || Math.hypot(e.clientX - g.x, e.clientY - g.y) > 34) return false;
         const t = e.target;
         if (!t || !t.closest || t.closest("#bar, #modal, #modal2, #cardinfo")) return false;
         return !!t.closest(PASS_GUARD_SEL);
       };
       const dismissInfoPop = e => {
         const pop = $("#cardinfo .modal.info-pop");
-        if (pop && (!e.target || !e.target.closest || !e.target.closest("#cardinfo .ci, #cardinfo .cidual"))) {
-          $("#cardinfo").textContent = "";
+        if (!pop) return false;
+        const box = pop.querySelector(".ci, .cidual");
+        let inCard = false;
+        if (box) {
+          const r = box.getBoundingClientRect();
+          inCard = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
         }
+        $("#cardinfo").textContent = "";
+        const isAct = !!(e.target && e.target.closest && e.target.closest(ACT_SEL));
+        if (!isAct && inCard) {
+          armClickGuard(e.clientX, e.clientY, 400);
+          return true;
+        }
+        return false;
       };
       const hideTips = () => {
         const p = $("#prev"); if (p) p.style.display = "none";
         const s = $("#shtip"); if (s) s.style.display = "none";
       };
       let arm = null, rel = null, synthEl = null, synthAt = 0;
+      document.addEventListener("pointermove", e => {
+        const g = S.clickGuard;
+        if (g && Math.hypot(e.clientX - g.x, e.clientY - g.y) > 20) S.clickGuard = null;
+      }, true);
       document.addEventListener("mousedown", e => {
         if (e.button === 0) S.lastPtr = { x: e.clientX, y: e.clientY };
         if (e.button !== 0) return;
-        if (shouldEatPassThrough(e)) { arm = null; e.stopImmediatePropagation(); e.preventDefault(); return; }
-        dismissInfoPop(e);
+        if (shouldEatPassThrough(e) || dismissInfoPop(e)) { arm = null; e.stopImmediatePropagation(); e.preventDefault(); return; }
         const el = e.target && e.target.closest && e.target.closest(ACT_SEL);
         if (!el || el.disabled) return;
         hideTips();
@@ -9323,13 +9419,12 @@
       document.addEventListener("pointerdown", e => {
         rel = null;
         if (e.pointerType !== "touch" && e.button === 0) S.lastPtr = { x: e.clientX, y: e.clientY };
-        if (e.pointerType !== "touch" && e.button === 0 && shouldEatPassThrough(e)) { arm = null; e.stopImmediatePropagation(); e.preventDefault(); return; }
-        dismissInfoPop(e);
+        if (e.pointerType !== "touch" && e.button === 0 && (shouldEatPassThrough(e) || dismissInfoPop(e))) { arm = null; e.stopImmediatePropagation(); e.preventDefault(); return; }
         if (e.pointerType === "touch" || e.button !== 0) { arm = null; return; }
         const el = e.target && e.target.closest && e.target.closest(ACT_SEL);
         if (!el || el.disabled) { arm = null; return; }
         hideTips();
-        arm = { el, txt: (el.textContent || "").trim(), idx: el.dataset ? el.dataset.idx : null, opt: el.dataset ? el.dataset.i : null, x: e.clientX, y: e.clientY, t: performance.now(), clicked: false };
+        arm = { el, txt: (el.textContent || "").trim(), idx: el.dataset ? el.dataset.idx : null, opt: el.dataset ? el.dataset.i : null, cid: el.dataset ? el.dataset.cid : null, tag: el.tagName, inModal: !!el.closest("#modal"), pendId: S.pendId, x: e.clientX, y: e.clientY, t: performance.now(), clicked: false };
       }, true);
       document.addEventListener("click", e => {
         if (shouldEatPassThrough(e)) { arm = null; e.stopImmediatePropagation(); e.preventDefault(); return; }
@@ -9345,13 +9440,14 @@
         if (e.pointerType === "touch" || e.button !== 0) return;
         const a = arm; arm = null;
         if (!a || performance.now() - a.t > 1500 || Math.hypot(e.clientX - a.x, e.clientY - a.y) > 18) return;
+        if (a.inModal && a.pendId !== S.pendId) return;
         let tgt = a.el;
         if (!tgt.isConnected) {
           const hit = document.elementFromPoint(e.clientX, e.clientY);
           const cand = hit && hit.closest && hit.closest(ACT_SEL);
           const sameIdx = a.idx != null && cand && cand.dataset && cand.dataset.idx === a.idx;
           const sameOpt = a.opt != null && cand && cand.dataset && cand.dataset.i === a.opt;
-          if (!cand || cand.disabled || (a.opt != null && !sameOpt) || (!sameIdx && !sameOpt && (cand.textContent || "").trim() !== a.txt)) return;
+          if (!cand || cand.disabled || cand.tagName !== a.tag || (a.cid && (!cand.dataset || cand.dataset.cid !== a.cid)) || (a.opt != null && !sameOpt) || (!sameIdx && !sameOpt && (cand.textContent || "").trim() !== a.txt)) return;
           tgt = cand;
         }
         if (tgt.disabled) return;
@@ -9360,7 +9456,7 @@
         a.tgt = tgt; rel = a;
         setTimeout(() => {
           if (rel === a) rel = null;
-          if (a.clicked || !a.tgt.isConnected || a.tgt.disabled || (a.tgt.dataset && a.tgt.dataset.submitting) || (S.submittingId && (a.tgt.closest("#modal") || a.tgt.closest("#bar")))) return;
+          if ((a.inModal && a.pendId !== S.pendId) || a.clicked || !a.tgt.isConnected || a.tgt.disabled || (a.tgt.dataset && a.tgt.dataset.submitting) || (S.submittingId && (a.tgt.closest("#modal") || a.tgt.closest("#bar")))) return;
           synthEl = a.tgt; synthAt = performance.now();
           a.tgt.click();
         }, 0);
@@ -9475,8 +9571,40 @@
       if (!confirm("確定要棄賽嗎?\n直接算輸,並扣除段位積分。")) return;
       await api("/api/forfeit", {}); S.baseSeat = null; poll(true);
     };
+    function syncPauseBtn(snap) {
+      const canPause = !!(snap && snap.ready && !snap.lobby && !snap.over && snap.is_host);
+      const paused = !!(canPause && snap.paused);
+      const bp = $("#bPause"), bs = $("#bStep");
+      if (bp) {
+        bp.textContent = paused ? "繼續" : "暫停";
+        bp.disabled = !canPause || !!S.pauseBusy;
+        bp.title = !snap || !snap.is_host ? "只有房主可以操作" : (!canPause ? "對局進行中才能暫停" : "");
+      }
+      if (bs) bs.disabled = !canPause;
+      document.body.classList.toggle("paused", paused);
+    }
     $("#bNew").onclick = () => { if (S.snap && S.snap.is_host === false) return; S.setupOff = null; openSetup(); };
-    $("#bPause").onclick = () => api("/api/control", { pause: !(S.snap && S.snap.paused) });
+    $("#bPause").onclick = async () => {
+      if (S.pauseBusy || !S.snap || !S.snap.ready || S.snap.lobby || S.snap.over) return;
+      S.pauseBusy = true;
+      $("#bPause").blur();
+      const prev = !!S.snap.paused, next = !prev;
+      S.snap.paused = next;
+      syncPauseBtn(S.snap);
+      let r = null;
+      try {
+        r = await api("/api/control", { pause: next });
+        if (r && r.ok === false) S.snap.paused = prev;
+        else if (r && typeof r.paused === "boolean") S.snap.paused = r.paused;
+      } catch (e) {
+        S.snap.paused = prev;
+      } finally {
+        S.pauseBusy = false;
+        syncPauseBtn(S.snap);
+        S.pollSv = null;
+        poll(true);
+      }
+    };
     $("#bStep").onclick = () => api("/api/control", { pause: true, step: true });
     $("#speed").oninput = e => { $("#speedv").textContent = (+e.target.value).toFixed(2) + "s"; api("/api/control", { speed: +e.target.value }); };
     $("#thf").onchange = () => { S.sel = $("#thf").value === "" ? null : +$("#thf").value; renderThoughts(); };

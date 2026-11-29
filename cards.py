@@ -64,7 +64,7 @@ class PairView(ViewCard):
     extra: Card = None
 
     def __repr__(self):
-        return f"{self.color}殺(←{self.orig}+{self.extra})"
+        return f"{self.color}殺(丈八蛇矛←{self.orig}+{self.extra})"
 
 
 

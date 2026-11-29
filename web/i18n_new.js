@@ -162,7 +162,7 @@ window.SGS_LOG_TPL = (window.SGS_LOG_TPL || []).concat([
 ["🚫 不能開旁觀看全部", "🚫 No spectator full view", "🚫 観戦者の全公開は不可"],
 ["⏳ 打完才能開新遊戲", "⏳ New game only after finishing", "⏳ 終わるまで新しいゲームは不可"],
 ["不影響段位積分,可以自由調整所有設定", "Does not affect rank points; every setting is free to change", "段位ポイントに影響せず、全ての設定を自由に変更できます"],
-["贏了加段位積分、輸了扣積分;武將全隨機,部分設定固定", "Win to gain rank points, lose to drop points; heroes are random and some settings are fixed", "勝てば加点、負ければ減点。武将はランダムで、一部の設定は固定されます"],
+["贏了加段位積分、輸了扣積分；武將全隨機，部分設定固定", "Win to gain rank points, lose to drop points; heroes are random and some settings are fixed", "勝てば加点、負ければ減点。武将はランダムで、一部の設定は固定されます"],
 ["段位模式贏了 +10 分", "Ranked win: +10 points", "ランク戦の勝利: +10 点"],
 ["段位模式贏了 +18 分", "Ranked win: +18 points", "ランク戦の勝利: +18 点"],
 ["段位模式贏了 +25 分", "Ranked win: +25 points", "ランク戦の勝利: +25 点"],

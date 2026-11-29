@@ -1460,7 +1460,7 @@ class Game:
         for c in cs:
             p.hand.remove(c)
             self.discard.append(c)
-        view = ViewCard("殺", "", "basic", cs[0])   # 兩張牌合成的殺無色 (仁王盾擋不住)
+        view = PairView("殺", "", "basic", cs[0], extra=cs[1])   # 兩張牌合成的殺無色 (仁王盾擋不住)
         self.log(f"  丈八蛇矛: {cs[0]} + {cs[1]} 當作殺")
         self.cur_card, self.cur_user = view, p
         self.use_sha(p, t, view)
