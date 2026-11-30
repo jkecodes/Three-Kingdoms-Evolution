@@ -1649,10 +1649,11 @@ class Manager:
         while not self._ans_ev.wait(0.2):
             if self.abort:
                 raise AbortGame()
-            if timeout and self.paused and self.pending and self.pending.get("deadline"):
-                self.pending["deadline"] += 0.2   # 暫停時不倒數
+            pend = self.pending   # 另一條執行緒可能剛把 pending 清掉 (玩家剛好答了): 只用區域變數,避免 NoneType 當機
+            if timeout and self.paused and pend and pend.get("deadline"):
+                pend["deadline"] += 0.2   # 暫停時不倒數
             timed_out_msg = None
-            if timeout and default is not None and not self.paused and time.time() > self.pending["deadline"]:
+            if timeout and default is not None and not self.paused and pend and time.time() > pend.get("deadline", float("inf")):
                 with self.lock:
                     if self.pending and self.pending["id"] == rid:
                         self._ans = list(default)
