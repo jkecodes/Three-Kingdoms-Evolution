@@ -1731,6 +1731,7 @@ class Manager:
             if len(set(ch)) != len(ch) or any(c not in valid for c in ch) or not (p["min"] <= len(ch) <= p["max"]):
                 return {"ok": False, "error": "invalid selection"}
             self._ans = ch
+            self.pending = None
             self._ans_ev.set()
         return {"ok": True}
 

@@ -5046,7 +5046,7 @@
         margin-right: 8px
       }
 
-    #winner {
+      #winner {
         display: inline;
         margin-left: 8px;
         font-size: 16px
@@ -7735,13 +7735,23 @@
         c.append(h("div", { id: "winner", text: "勝利: " + snap.winner }), ws ? h("div", { class: "winl", text: ws }) : "");
         if (snap.my_result) c.append(settlementRankBox(snap.my_result));
         if (snap.is_host !== false) c.append(h("button", {
-          type: "button", class: "rematch", style: { marginTop: "12px", pointerEvents: "auto" }, text: "🔁 再來一局 (同樣設定)", onclick: async () => {
+          type: "button", class: "rematch", style: { marginTop: "12px", pointerEvents: "auto" }, text: "🔁 再來一局 (同樣設定)", onclick: async ev => {
+            if (S.restarting) return;
+            const btn = ev.currentTarget;
+            if (btn) { btn.disabled = true; btn.textContent = "準備中…"; }
             S.restarting = true; S.epoch = (S.epoch || 0) + 1;
             try {
               const r = await api("/api/rematch", {});
-              if (r && r.ok === false) { toast(r.error || "失敗"); return; }
+              if (r && r.ok === false) {
+                toast(r.error || "失敗");
+                if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = "🔁 再來一局 (同樣設定)"; }
+                return;
+              }
               clearGameViewState();
-              S.modalOpen = null; $("#modal").textContent = "";
+              S.snap = null; S.modalOpen = null; $("#modal").textContent = "";
+            } catch (err) {
+              toast("網路連線異常，請重試");
+              if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = "🔁 再來一局 (同樣設定)"; }
             } finally {
               S.epoch = (S.epoch || 0) + 1; S.restarting = false; S.pollSv = null;
               poll(true);
@@ -7792,15 +7802,18 @@
       S.submittedId = id;
       if (S.lastPtr) S.lastTargetClick = { x: S.lastPtr.x, y: S.lastPtr.y, t: performance.now() };
       if (window.armClickGuard) armClickGuard(null, null, 850);
-      if (S.pendId === id) {
-        document.querySelectorAll("#modal .dlg button, #modal .pickbar button").forEach(b => { b.disabled = true; });
-        document.querySelectorAll("#modal .card.ok").forEach(c => { c.style.pointerEvents = "none"; c.dataset.submitting = "1"; });
-      }
       if (pd && pd.id === id) {
         document.querySelectorAll("#bar button").forEach(b => { b.disabled = true; });
         document.querySelectorAll("#hand .card.ok").forEach(c => { c.style.pointerEvents = "none"; });
       }
       S.picked = null; S.multi = new Set(); S.tgtPick = null;
+      if (S.pendId === id) {
+        const M = $("#modal");
+        if (M && M.querySelector(".pickbar, .modal.soft")) {
+          M.textContent = ""; S.modalOpen = null; syncPickingAny();
+          if (S.snap) renderTable(S.snap);
+        }
+      }
       try {
         clearTimeout(S.postSubT1); clearTimeout(S.postSubT2);
         const r = await api("/api/answer", { id, choice });
@@ -7830,8 +7843,8 @@
           }
         }
         poll(true);
-        S.postSubT1 = setTimeout(() => { if (ROOM && !S.restarting && (!S.snap || !S.snap.pending)) poll(true); }, 180);
-        S.postSubT2 = setTimeout(() => { if (ROOM && !S.restarting && (!S.snap || !S.snap.pending)) poll(true); }, 450);
+        S.postSubT1 = setTimeout(() => { if (ROOM && !S.restarting && (!S.snap || !S.snap.pending || S.snap.pending.id === id)) poll(true); }, 180);
+        S.postSubT2 = setTimeout(() => { if (ROOM && !S.restarting && (!S.snap || !S.snap.pending || S.snap.pending.id === id)) poll(true); }, 450);
       } catch (err) {
         toast("網路連線異常，請重試");
         if (S.submittedId === id) S.submittedId = null;
@@ -8028,7 +8041,7 @@
         const dmgOpt = opts.find(x => x.dmg_src != null && x.target && x.target.idx === x.dmg_src);
         if (dmgOpt) {
           const verb = (dmgOpt.dmg_card === "弱" || dmgOpt.dmg_card === "弱化") ? "弱化傷害來源: " : "強化傷害來源: ";
-          pb.append(h("button", { type: "button", class: "primary", text: verb + (dmgOpt.dmg_src_label || dmgOpt.target.label), onclick: () => { S.tgtPick = null; submit(pend.id, [dmgOpt.i]); } }));
+          pb.append(h("button", { type: "button", class: "primary", "data-i": String(dmgOpt.i), text: verb + (dmgOpt.dmg_src_label || dmgOpt.target.label), onclick: () => { S.tgtPick = null; submit(pend.id, [dmgOpt.i]); } }));
         }
         const snapPlayers = (S.snap && S.snap.players) || [];
         if (opts.length <= 6) {
@@ -8036,11 +8049,12 @@
             if (dmgOpt && o.i === dmgOpt.i) return;
             const idx = o.target.idx, q = snapPlayers[idx];
             const nm = S.snap && idx === S.snap.viewer ? `選自己 (P${idx})` : `P${idx} ${((q && q.disguise_kind === "disguise" && !q.dg_flip && q.disguise) || (q && q.char) || "")}`.trim();
-            pb.append(h("button", { type: "button", class: "primary", text: nm, onclick: () => { S.tgtPick = null; submit(pend.id, [o.i]); } }));
+            pb.append(h("button", { type: "button", class: "primary", "data-i": String(o.i), text: nm, onclick: () => { S.tgtPick = null; submit(pend.id, [o.i]); } }));
           });
         } else if (!dmgOpt && S.snap && S.snap.viewer != null && opts.some(x => x.target && x.target.kind === "player" && x.target.idx === S.snap.viewer)) {
           const meIdx = S.snap.viewer;
-          pb.append(h("button", { type: "button", class: "primary", text: `選自己 (P${meIdx})`, onclick: () => { const o = opts.find(x => x.target && x.target.idx === meIdx); S.tgtPick = null; if (o) submit(pend.id, [o.i]); } }));
+          const meOpt = opts.find(x => x.target && x.target.idx === meIdx);
+          pb.append(h("button", { type: "button", class: "primary", "data-i": meOpt ? String(meOpt.i) : "", text: `選自己 (P${meIdx})`, onclick: () => { const o = opts.find(x => x.target && x.target.idx === meIdx); S.tgtPick = null; if (o) submit(pend.id, [o.i]); } }));
         }
         pb.append(h("button", { type: "button", text: "取消", style: { marginLeft: "12px" }, onclick: ev => { if (window.armClickGuard) armClickGuard(ev.clientX, ev.clientY); M.textContent = ""; S.tgtPick = null; S.pendId = 0; S.modalOpen = null; syncPickingAny(); renderPrompt(S.snap); renderTable(S.snap); } }));
         M.append(pb);
@@ -8077,7 +8091,7 @@
           (isDecline(o) ? dec : box).append(btn);
         }
       });   /* 不需要選目標的牌 (孤注一擲等) 和武將技能 (卡面放武將卡) 也顯示牌圖 */
-      M.append(h("div", { class: "modal soft" }, h("div", { class: "dlg" }, h("h3", { text: pend.prompt }), box, dec.childNodes.length ? dec : "")));
+      M.append(h("div", { class: "modal soft" }, h("div", { class: "dlg prompt-flash" }, h("h3", { text: pend.prompt }), box, dec.childNodes.length ? dec : "")));
     }
     function syncActCountdown(snap) {
       const pend = snap && snap.pending;
@@ -8095,7 +8109,7 @@
         syncActCountdown(snap);
         return;
       }
-      if (!pend || pend.left == null || S.modalOpen !== "prompt") return;   // 有時限的詢問 (是否接連鎖): 標題旁顯示倒數
+      if (!pend || pend.left == null || S.modalOpen !== "prompt" || S.submittedId === pend.id) return;   // 有時限的詢問 (是否接連鎖): 標題旁顯示倒數
       let cd = M.querySelector("#cd");
       if (!cd) {
         const pb = M.querySelector(".pickbar"), t = pb || M.querySelector(".dlg h3");
@@ -8121,6 +8135,12 @@
         }
         return;
       }
+      if (S.submittedId === pend.id) {
+        if (M.querySelector(".pickbar, .modal.soft")) {
+          M.textContent = ""; S.modalOpen = null; S.tgtPick = null; syncPickingAny();
+        }
+        return;
+      }
       if (S.pendId === pend.id && S.modalOpen === "prompt") {
         const stuckDisabled = !S.submittingId && S.submittedId !== pend.id && [...M.querySelectorAll(".dlg .decline-row button")].some(b => b.disabled);
         if (!stuckDisabled) return;   // 已畫過
@@ -8135,11 +8155,12 @@
           pend.options.forEach(o => {
             const idx = o.target.idx, q = snap.players[idx];
             const nm = idx === snap.viewer ? `選自己 (P${idx})` : `P${idx} ${((q && q.disguise_kind === "disguise" && !q.dg_flip && q.disguise) || (q && q.char) || "")}`.trim();
-            pb.append(h("button", { class: "primary", text: nm, onclick: () => { S.tgtPick = null; submit(pend.id, [o.i]); } }));
+            pb.append(h("button", { class: "primary", "data-i": String(o.i), text: nm, onclick: () => { S.tgtPick = null; submit(pend.id, [o.i]); } }));
           });
         } else if (snap.viewer != null && pend.options.some(o => o.target && o.target.idx === snap.viewer)) {
           const meIdx = snap.viewer;
-          pb.append(h("button", { class: "primary", text: `選自己 (P${meIdx})`, onclick: () => { const o = pend.options.find(x => x.target && x.target.idx === meIdx); S.tgtPick = null; if (o) submit(pend.id, [o.i]); } }));
+          const meOpt = pend.options.find(x => x.target && x.target.idx === meIdx);
+          pb.append(h("button", { class: "primary", "data-i": meOpt ? String(meOpt.i) : "", text: `選自己 (P${meIdx})`, onclick: () => { const o = pend.options.find(x => x.target && x.target.idx === meIdx); S.tgtPick = null; if (o) submit(pend.id, [o.i]); } }));
         }
         M.append(pb);
         syncPickingAny();
@@ -8153,7 +8174,7 @@
         }
         S.tgtPick = { pend: pend.id, opts: pend.options, label: pend.prompt, zone: true, chosen: [] };
         const hd = pend.options.find(o => o.target.kind === "zonehand");
-        M.append(h("div", { class: "pickbar" }, h("b", { text: `${pend.prompt} — 請點擊發光的牌` }), hd ? h("button", { class: "primary", text: "對方的一張手牌 (隨機)", onclick: () => { S.tgtPick = null; submit(pend.id, [hd.i]); } }) : ""));
+        M.append(h("div", { class: "pickbar" }, h("b", { text: `${pend.prompt} — 請點擊發光的牌` }), hd ? h("button", { class: "primary", "data-i": String(hd.i), text: "對方的一張手牌 (隨機)", onclick: () => { S.tgtPick = null; submit(pend.id, [hd.i]); } }) : ""));
         syncPickingAny();
         renderTable(snap); return;
       }
@@ -8178,9 +8199,9 @@
       const dec = h("div", { class: "row decline-row" });
       pend.options.forEach(o => {
         const toggle = () => {
-          if (!multi && performance.now() - (S.promptAt || 0) < 240 && S.lastTargetClick && S.lastPtr &&
-              performance.now() - S.lastTargetClick.t < 450 &&
-              Math.hypot(S.lastPtr.x - S.lastTargetClick.x, S.lastPtr.y - S.lastTargetClick.y) < 36) return;
+          if (!multi && !isDecline(o) && performance.now() - (S.promptAt || 0) < 240 && S.lastTargetClick && S.lastPtr &&
+            performance.now() - S.lastTargetClick.t < 450 &&
+            Math.hypot(S.lastPtr.x - S.lastTargetClick.x, S.lastPtr.y - S.lastTargetClick.y) < 36) return;
           if (!multi) return submit(pend.id, [o.i]);
           if (S.multi.has(o.i)) S.multi.delete(o.i); else if (S.multi.size < need) S.multi.add(o.i);
           box.querySelectorAll("[data-i]").forEach(x => x.classList.toggle("picked", S.multi.has(+x.dataset.i)));
@@ -9408,7 +9429,14 @@
         bgmSync(snap);
         if (snap.lobby) { renderLobby(snap); return; }
         if (S.modalOpen === "lobby" || S.modalOpen === "wait") { gameStartSfx(); $("#modal").textContent = ""; S.modalOpen = null; clearGameViewState(); S.logN = 0; }
-        if (snap.over && S.modalOpen === "prompt") { $("#modal").textContent = ""; S.modalOpen = null; }
+        if (snap.over) {
+          S.tgtPick = null;
+          document.body.classList.remove("picking", "picking-me", "picking-any");
+          if (S.modalOpen === "prompt" || $("#modal .pickbar, #modal .modal.soft")) {
+            $("#modal").textContent = "";
+            if (S.modalOpen === "prompt") S.modalOpen = null;
+          }
+        }
         if (snap.log_total < S.logN) { gameStartSfx(); clearGameViewState(); pollPending = true; return; }
         if (snap.thought_total < S.thN) { S.thN = 0; S.thoughts = []; S.lastTh = {}; return; }
         if (S.logN >= reqLog && snap.logs) snap.logs = snap.logs.slice(S.logN - reqLog); addLogs(snap.logs); S.logN = snap.log_total;
@@ -9939,8 +9967,8 @@
     for (const id of ["#auser", "#apw"]) $(id).onkeydown = e => { if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) submitAuth(); };
     function logout() { try { localStorage.removeItem("sgs_tok"); localStorage.removeItem("nick"); localStorage.removeItem("sgs_theme"); sessionStorage.removeItem("sgs_room"); } catch (e) { } const u = new URL(location.href); u.search = ""; location.href = u.toString(); }
     function clearGameViewState() {
-      document.body.classList.remove("picking", "picking-me");
-      Object.assign(S, { lastAct: "", roundKey: null, centerKey: null, tableKey: null, handKey: null, lobbyKey: null, pickKey: null, overSeen: false, pvHp: null, pvMax: null, pvCur: null, pfx: null, pfd: null, baseSeat: null, logN: 0, thN: 0, thoughts: [], lastTh: {}, sel: null, picked: null, pendId: 0, tgtPick: null, pollSv: null, sameStreak: 0, autoPick: null, pingId: null });
+      document.body.classList.remove("picking", "picking-me", "picking-any");
+      Object.assign(S, { lastAct: "", roundKey: null, centerKey: null, tableKey: null, handKey: null, lobbyKey: null, pickKey: null, overSeen: false, pvHp: null, pvMax: null, pvCur: null, pfx: null, pfd: null, baseSeat: null, logN: 0, thN: 0, thoughts: [], lastTh: {}, sel: null, picked: null, pendId: 0, tgtPick: null, submittedId: null, submittingId: null, pollSv: null, sameStreak: 0, autoPick: null, pingId: null });
       for (const id of ["#log", "#thl", "#center", "#hand", "#bar"]) { const e = $(id); if (e) e.textContent = ""; }
       const fb = $("#follow"); if (fb) fb.checked = true;
     }

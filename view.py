@@ -228,7 +228,7 @@ def _badges(g, p, c=None):
             add(f"🎯 指定 P{c.mark}", "mk")
         elif n == "呂布":
             add("無效 (已用)" if c.used else "無效 (可用)", "once")
-            if g.void and g.cur is p:
+            if g.void:
                 add("⚡ 本回合全場無效", "st")
         elif n == "劉禪" and c.used:
             add("令棄牌 (已用)", "once")
@@ -273,8 +273,12 @@ def _badges(g, p, c=None):
             chars_badges(q._char)
     if p.skip_turn:   # 被劉禪指定: 下個自己的回合整個跳過
         add("⏭ 下回合被跳過", "st")
-    if p.dmg_x2 or p.dmg_half:   # 強 / 弱: 這回合「造成」的傷害倍率
-        d = p.dmg_x2 - p.dmg_half
+    x2, hf = p.dmg_x2, p.dmg_half
+    if g.void:
+        bx, bh = g.void_dm.get(p.idx, (0, 0))
+        x2, hf = x2 - bx, hf - bh
+    if x2 or hf:   # 強 / 弱: 這回合「造成」的傷害倍率 (被呂布無效掉的層數不顯示)
+        d = x2 - hf
         if d:   # 強弱抵銷剛好 ×1 就不顯示
             mult = f"×{2 ** d}" if d >= 0 else f"×1/{2 ** -d}"
             add(f"傷害 {mult}", "st")
@@ -356,7 +360,7 @@ def snapshot(m, viewer, since_log, since_th, peek):
     if multi:   # 同時詢問多人 (瀕死): 每個人看到自己的那一份
         out["waiting"] = next(iter(multi))
         out["waiting_all"] = list(multi)
-        if viewer is not None and viewer in multi and viewer not in m.multi_res:
+        if viewer is not None and viewer in multi and viewer not in m.multi_res and m.multi_win is None:
             out["pending"] = fog_any(multi[viewer], g, viewer, over)
         return out
     out["waiting"] = pend["seat"] if pend else None   # 目前正在等誰操作 (只公開座位,不公開內容)
