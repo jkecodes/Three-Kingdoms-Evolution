@@ -2141,6 +2141,8 @@ class Game:
                     jiu_ask += 1
                     continue
                 if not jiu_must or hasattr(p.agent, "_ask"):
+                    if hasattr(p.agent, "_ask") and opts:
+                        self.log(f"  {p.name} 結束出牌")   # 真人還有牌可出卻結束: 留一行,事後看得出是誰按的
                     break
                 i = 0   # 電腦喝了酒卻不想出殺: 就近挑第一張殺打出去 (真人才可以放棄)
             card, tgt = opts[i]
