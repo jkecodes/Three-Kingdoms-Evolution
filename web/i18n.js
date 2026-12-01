@@ -45,6 +45,7 @@
     ["讓給 ", "Hand to ", "譲る: "], ["房主已讓給 ", "Host handed to ", "ホストを譲渡: "],
     ["只有房主可以操作", "Only the host can do this", "ホストのみ操作できます"], ["等待房主操作", "Waiting for the host", "ホストの操作待ち"],
     ["等待房主操作…", "Waiting for the host…", "ホストの操作待ち…"], ["等待房主建立遊戲…", "Waiting for the host to create a game…", "ホストがゲームを作成するのを待っています…"],
+    ["⏳ 出牌處理中…", "⏳ Playing card…", "⏳ 出牌処理中…"], ["出牌處理中…", "Playing card…", "出牌処理中…"],
     ["大廳: 等待玩家入座", "Lobby: waiting for players to sit", "ロビー: 着席待ち"], ["等待玩家入座", "Waiting for players to sit", "着席待ち"],
     ["已入座 (點擊離開)", "Seated (click to leave)", "着席中(クリックで離席)"], ["坐這裡", "Sit here", "ここに座る"], ["已有人入座", "Occupied", "着席済み"],
     ["座位與武將", "Seats & generals", "席と武将"],

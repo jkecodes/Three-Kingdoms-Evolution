@@ -7806,7 +7806,12 @@
         document.querySelectorAll("#bar button").forEach(b => { b.disabled = true; });
         document.querySelectorAll("#hand .card.ok").forEach(c => { c.style.pointerEvents = "none"; });
       }
-      S.picked = null; S.multi = new Set(); S.tgtPick = null;
+      S.picked = null; S.multi = new Set(); S.tgtPick = null; S.lastCard = null;
+      if (pd && pd.id === id && pd.kind === "act") {
+        syncPickingAny();
+        S.handKey = null;
+        if (S.snap) renderHand(S.snap);
+      }
       if (S.pendId === id) {
         const M = $("#modal");
         if (M && M.querySelector(".pickbar, .modal.soft")) {
@@ -7823,6 +7828,7 @@
             if (S.pendId === id) { $("#modal").textContent = ""; S.modalOpen = null; S.tgtPick = null; syncPickingAny(); }
           } else {
             toast("操作失敗: " + ((r && r.error) || "連線錯誤"));
+            if (S.submittingId === id) S.submittingId = null;
             if (S.submittedId === id) S.submittedId = null;
             if (S.pendId === id) {
               document.querySelectorAll("#modal .dlg button, #modal .pickbar button").forEach(b => { b.disabled = false; });
@@ -7833,6 +7839,7 @@
             if (pd && pd.id === id) {
               document.querySelectorAll("#bar button").forEach(b => { b.disabled = false; });
               document.querySelectorAll("#hand .card.ok").forEach(c => { c.style.pointerEvents = ""; });
+              if (pd.kind === "act") { S.handKey = null; if (S.snap) renderHand(S.snap); }
             }
           }
         } else if (S.pendId === id) {
@@ -7847,6 +7854,7 @@
         S.postSubT2 = setTimeout(() => { if (ROOM && !S.restarting && (!S.snap || !S.snap.pending || S.snap.pending.id === id)) poll(true); }, 450);
       } catch (err) {
         toast("網路連線異常，請重試");
+        if (S.submittingId === id) S.submittingId = null;
         if (S.submittedId === id) S.submittedId = null;
         if (S.pendId === id) {
           document.querySelectorAll("#modal .dlg button, #modal .pickbar button").forEach(b => { b.disabled = false; });
@@ -7857,34 +7865,37 @@
         if (pd && pd.id === id) {
           document.querySelectorAll("#bar button").forEach(b => { b.disabled = false; });
           document.querySelectorAll("#hand .card.ok").forEach(c => { c.style.pointerEvents = ""; });
+          if (pd.kind === "act") { S.handKey = null; if (S.snap) renderHand(S.snap); }
         }
       } finally {
         if (S.submittingId === id) S.submittingId = null;
       }
     }
     function renderHand(snap) {
-      if (S.tgtPick && (!snap.pending || S.tgtPick.pend !== snap.pending.id)) { S.tgtPick = null; syncPickingAny(); }
+      const rawPend = snap.pending;
+      if (S.submittedId && (!rawPend || rawPend.id !== S.submittedId)) S.submittedId = null;
+      const pend = (rawPend && S.submittedId !== rawPend.id) ? rawPend : null;
+      if (S.tgtPick && (!pend || S.tgtPick.pend !== pend.id)) { S.tgtPick = null; syncPickingAny(); }
       const me = snap.viewer == null ? null : snap.players[snap.viewer];
       if (S.afterJiu) {   // 酒喝完、輪到再次出牌: 自動出剛才那張殺
-        const a = S.afterJiu, pd = snap.pending;
+        const a = S.afterJiu;
         if (Date.now() - a.t > 8000) S.afterJiu = null;
-        else if (pd && pd.kind === "act" && pd.id !== a.old) {
+        else if (pend && pend.kind === "act" && pend.id !== a.old) {
           S.afterJiu = null;
-          const o = pd.options.find(x => String(x.group) === a.group && x.target && JSON.stringify(x.target) === a.tgt);
-          if (o) { submit(pd.id, [o.i]); return; }
+          const o = pend.options.find(x => String(x.group) === a.group && x.target && JSON.stringify(x.target) === a.tgt);
+          if (o) { submit(pend.id, [o.i]); return; }
         }
       }
       // 內容沒變就不重畫: 每 0.25 秒重建按鈕會讓「按下」和「放開」落在不同元素上,導致點不到
       const hk = JSON.stringify([snap.viewer, snap.over, snap.waiting, snap.cur, S.picked, S.jiuOn, me && me.hand && me.hand.map(c => c.id + c.text),
-      snap.pending && [snap.pending.id, snap.pending.kind, snap.pending.prompt, snap.pending.options.map(o => o.label + o.group)], S.tgtPick && [S.tgtPick.label, S.tgtPick.chosen && S.tgtPick.chosen.join(), S.tgtPick.cid]]);
+      pend && [pend.id, pend.kind, pend.prompt, pend.options.map(o => o.label + o.group)], S.tgtPick && [S.tgtPick.label, S.tgtPick.chosen && S.tgtPick.chosen.join(), S.tgtPick.cid], !pend && rawPend && S.submittedId === rawPend.id]);
       if (S.handKey === hk) return;
       S.handKey = hk;
       const H = $("#hand"), B = $("#bar"), WB = $("#waitbar"), bot = $("#bottom"), wasOpen = bot.classList.contains("open"); H.textContent = ""; B.textContent = ""; WB.style.display = "none";
       bot.classList.toggle("spec", !me);
-      if (S.submittedId && (!snap.pending || snap.pending.id !== S.submittedId)) S.submittedId = null;
       const keepHandOpen = !S.tgtPick || (S.tgtPick.opts && S.tgtPick.opts[0] && S.tgtPick.opts[0].card && S.tgtPick.opts[0].card.name === "丈八蛇矛-雙牌當殺");
-      const inFlight = !!(snap.pending && (S.submittingId === snap.pending.id || S.submittedId === snap.pending.id));
-      const nowOpen = !!(me && snap.pending && snap.pending.kind === "act" && keepHandOpen && !inFlight);
+      const inFlight = !!(pend && S.submittingId === pend.id);
+      const nowOpen = !!(me && pend && pend.kind === "act" && keepHandOpen && !inFlight);
       bot.classList.toggle("open", nowOpen);
       syncPickingAny();
       if (!wasOpen && nowOpen) {
@@ -7897,7 +7908,6 @@
       }
       if (wasOpen !== nowOpen && S.snap === snap) { S.tableKey = null; renderTable(snap); }
       if (!me) { B.append(h("span", { class: "meta", text: "觀戰模式: 可在左上調整速度、暫停、單步;右側 AI 思考可看每個決定的理由。" })); return; }
-      const pend = snap.pending;
       const prevHand = S.pvHand; S.pvHand = new Set((me.hand || []).map(c => c.id));
       const groups = new Map();
       if (pend && pend.kind === "act") for (const o of pend.options) { if (!groups.has(String(o.group))) groups.set(String(o.group), []); groups.get(String(o.group)).push(o); }
@@ -7940,8 +7950,11 @@
       if (!pend) {
         let t = "遊戲結束";
         if (!snap.over) {
-          const w = snap.waiting != null ? snap.players[snap.waiting] : null;
-          t = w ? `⏳ 等待 P${w.idx} ${w.char || ""}${w.nick ? "(" + w.nick + ")" : ""} 操作…` : `⏳ 等待 P${snap.cur} ${(snap.players[snap.cur] || {}).char || ""} 行動…`;
+          if (rawPend && S.submittedId === rawPend.id) t = "⏳ 出牌處理中…";
+          else {
+            const w = snap.waiting != null ? snap.players[snap.waiting] : null;
+            t = w ? `⏳ 等待 P${w.idx} ${w.char || ""}${w.nick ? "(" + w.nick + ")" : ""} 操作…` : `⏳ 等待 P${snap.cur} ${(snap.players[snap.cur] || {}).char || ""} 行動…`;
+          }
         }
         if (!snap.over) { WB.textContent = t; WB.style.display = "block"; }
         return;
@@ -9450,7 +9463,7 @@
           if (snap.thoughts.length) renderThoughts();
         } else if (S.thoughts.length === 0) renderThoughts();
         S.snap = snap;
-        if (snap.pending && S.pendId !== snap.pending.id && snap.pending.kind === "act") { S.picked = null; S.pendId = snap.pending.id; }
+        if (snap.pending && S.pendId !== snap.pending.id && S.submittedId !== snap.pending.id && snap.pending.kind === "act") { S.picked = null; S.pendId = snap.pending.id; }
         renderTable(snap); renderHand(snap); renderPrompt(snap);
         // 篩選下拉
         const f = $("#thf");
