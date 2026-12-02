@@ -1366,7 +1366,9 @@ class Game:
                     if n == "拋" and not t.all_cards():
                         continue
                     opts.append((c, t))
-            elif n in ("南", "萬", "無", "增", "突", "飢", "五", "未", "發", "鐵", "孤"):
+            elif n == "增":   # 可對自己或他人使用 (自己排第一,AI 預設選到自己)
+                opts += [(c, t) for t in [p] + alive_others]
+            elif n in ("南", "萬", "無", "突", "飢", "五", "未", "發", "鐵", "孤"):
                 opts.append((c, None))
             elif n == "桃園":
                 if any(q.hp < q.maxhp for q in self.alive_players()):
@@ -1716,7 +1718,7 @@ class Game:
             return
         if not _repeat:
             self._spend(p, real)
-        if card.kind == "trick" and isinstance(tgt, Player) and tgt is not p and n not in ("降雷", "強", "弱", "無懈", "漁"):
+        if card.kind == "trick" and isinstance(tgt, Player) and tgt is not p and n not in ("降雷", "強", "弱", "無懈", "漁", "增"):
             if self.sha_window(p, tgt, card) and card.kind == "trick":   # 被指定的錦囊: 目標也能接連鎖使用 ⚡ (呂布發動無效 → 這張沒有效果)
                 self.log(f"  呂布「無效」: {card} 沒有效果")
                 return
@@ -1784,13 +1786,26 @@ class Game:
                         self.log(f"  {p.name} 棄置 {c}")
                         self.damage(p, tgt, 1, nature="火")
         elif n == "增":
-            self.log(f"{p.name} 使用 增")
-            if not self.wuxie_contest(p, p, "增", False):
-                drawn = self.draw(p, 3)
-                nonbasic = [c for c in drawn if c.kind != "basic"]
-                pool, k = (nonbasic, 1) if nonbasic else (drawn, min(2, len(drawn)))
-                for c in p.agent.choose_discard(self, p, k, pool):
-                    self.discard_card(p, c)
+            t = tgt if isinstance(tgt, Player) else p
+            self.log(f"{p.name} 使用 增" if t is p else f"{p.name} 對 {t.name} 使用 增")
+            if not self.wuxie_contest(p, t, "增", False):
+                self.draw(t, 3)
+                allc = t.all_cards()   # 手牌 + 裝備區都可棄,不限剛抽的牌
+                nonbasic = [c for c in allc if c.kind != "basic"]
+                modes = []
+                if nonbasic:
+                    modes.append((1, nonbasic, "棄置 1 張非基本牌"))
+                if len(allc) >= 2:
+                    modes.append((2, allc, "棄置 2 張牌 (不限種類)"))
+                if not modes and allc:
+                    modes.append((1, allc, "棄置 1 張牌"))
+                if modes:
+                    i = 0 if len(modes) == 1 else t.agent.choose_option(self, t, "增兵減灶", [m[2] for m in modes])
+                    i = i if 0 <= i < len(modes) else 0
+                    k, pool, lb = modes[i]
+                    for c in t.agent.choose_discard(self, t, k, pool, msg=f"增兵減灶: {lb}"):
+                        self.discard_card(t, c)
+                        self.log(f"  {t.name} 棄置 {c}")
         elif n == "拋":
             self.log(f"{p.name} 對 {tgt.name} 使用 拋")
             if not self.wuxie_contest(p, tgt, "拋", True) and tgt.all_cards():

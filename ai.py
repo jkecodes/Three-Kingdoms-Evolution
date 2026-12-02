@@ -21,8 +21,8 @@ class RandomAgent:
     def choose_option(self, g, p, skill, labels):
         if skill == "輪次方向":
             return g.rng.randrange(2)
-        if skill in ("發憤圖強-少棄", "換裝"):
-            return 0
+        if skill in ("發憤圖強-少棄", "換裝", "增兵減灶"):
+            return 0   # 增兵減灶: 有非基本牌就只棄 1 張
         if skill.startswith("留下哪一件"):
             from cards import WEAPON_RANGE
             rs = [WEAPON_RANGE.get(x.split()[1][1:], 0) for x in labels]
@@ -715,6 +715,8 @@ class HeuristicAgent(RandomAgent):
             if g.dmg_preview(g.cur, 1, tgt=p, bonus=True) <= 0:
                 return 1
             return 1 if p.hp >= 4 or (p.hp == 3 and any(c.name == "閃" for c in p.hand)) else 0
+        if skill == "增兵減灶":
+            return 0   # 有非基本牌就只棄 1 張
         if skill == "發憤圖強-少棄":
             # 手上有反 / 調 又有敵人: 故意少棄 1~2 張吃傷害,再用反 / 調把傷害轉給敵人 (留 2 點體力以上才敢)
             self._fa_reflect = None

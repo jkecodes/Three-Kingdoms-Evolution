@@ -1622,7 +1622,7 @@ class Manager:
         """timeout 秒內沒人回答就自動採用 default (選項 index 的 list)。沒指定時一律 30 秒:
         可以不選的 (出牌階段 = 結束出牌) 就不選;有「不出 / 不發動」就選它;否則自動選前 mn 個 (推薦的優先)。"""
         if not timeout:
-            timeout = self.ASK_LONG if (kind == "act" or (kind == "mode" and str(prompt).startswith("偽裝"))) else self.ASK_SECONDS   # 出牌階段 / 偽裝選武將 90 秒
+            timeout = self.ASK_LONG if (kind == "act" or (kind == "mode" and str(prompt).startswith("偽裝"))) else (45 if (kind == "discard" and mn >= 3) else self.ASK_SECONDS)   # 出牌階段 / 偽裝選武將 90 秒; 棄 3 張以上 45 秒
             idx = [o["i"] for o in options]
             if mn == 0:
                 default = []
@@ -1646,24 +1646,33 @@ class Manager:
             self._ans = None
             self._pend_default = default
             self._ans_ev.clear()
+        prev_t = time.time()
         while not self._ans_ev.wait(0.2):
+            now = time.time()
+            dt = max(0.0, now - prev_t)
+            prev_t = now
             if self.abort:
                 raise AbortGame()
-            pend = self.pending   # 另一條執行緒可能剛把 pending 清掉 (玩家剛好答了): 只用區域變數,避免 NoneType 當機
-            if timeout and self.paused and pend and pend.get("deadline"):
-                pend["deadline"] += 0.2   # 暫停時不倒數
             timed_out_msg = None
-            if timeout and default is not None and not self.paused and pend and time.time() > pend.get("deadline", float("inf")):
+            if timeout:
                 with self.lock:
-                    if self.pending and self.pending["id"] == rid:
+                    pend = self.pending
+                    if self._ans_ev.is_set() or not pend or pend["id"] != rid:
+                        break
+                    if self.paused and pend.get("deadline"):
+                        pend["deadline"] += dt   # 暫停時不倒數 (以實際經過時間補足)
+                    elif default is not None and not self.paused and now > pend.get("deadline", float("inf")) + 1.0:
                         self._ans = list(default)
+                        self.pending = None
                         self._ans_ev.set()
                         timed_out_msg = f"⏰ 座位 {seat} 操作逾時 ({prompt[:14]}…),已自動選擇"
                         self._event(timed_out_msg, "warn")
                         if self.game is not None:
                             self.game.logs.append(timed_out_msg)
-            if timed_out_msg and self.game is not None and self.game.verbose:
-                print(timed_out_msg)
+            if timed_out_msg:
+                if self.game is not None and self.game.verbose:
+                    print(timed_out_msg)
+                break
         if self.abort:
             raise AbortGame()
         with self.lock:

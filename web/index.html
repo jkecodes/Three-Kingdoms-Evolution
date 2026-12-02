@@ -1055,6 +1055,13 @@
       border-radius: 6px
     }
 
+    #tablewrap,
+    #bottom,
+    #hand,
+    #bar {
+      overflow-anchor: none
+    }
+
     #bottom {
       background: linear-gradient(180deg, rgba(24, 33, 43, .95), #10161d);
       border-top: 1px solid var(--line);
@@ -4983,7 +4990,7 @@
       /* iOS: 輸入框字小於 16px 時,點進去瀏覽器會自動放大整個頁面 */
       #app {
         height: calc(100dvh / var(--uz));
-        grid-template-rows: auto 1fr auto auto;
+        grid-template-rows: auto minmax(0, 1fr) auto auto;
         grid-template-columns: minmax(0, 1fr)
       }
 
@@ -7615,7 +7622,9 @@
       syncPickingAny();
       if (needBuild) {
         S.tableKey = tk;
-        T.textContent = "";
+        const tw = $("#tablewrap"), twTop = tw ? tw.scrollTop : 0, twLeft = tw ? tw.scrollLeft : 0;
+        const docEl = document.scrollingElement, docTop = docEl ? docEl.scrollTop : 0, bodyTop = document.body ? document.body.scrollTop : 0;
+        const tFrag = document.createDocumentFragment();
         T.className = n >= 8 ? "dense" : n >= 6 ? "mid" : "";
         snap.players.forEach(p => {
           const k = (p.idx - base + n) % n, ang = (90 + 360 / n * k) * Math.PI / 180;
@@ -7667,8 +7676,9 @@
           const age = t && t._ts ? (Date.now() - t._ts) / 1000 : 99;
           if (t && age < 3.2 && !/不發動|不出|不響應|不使用|不用|放棄|跳過/.test(t.title) && snap.thoughts_visible && p.alive && snap.viewer !== p.idx)
             el.append(h("div", { class: "bubble", text: t.title, "data-ts": String(t._ts), style: { animationDelay: "-" + age.toFixed(2) + "s" } }));
-          T.append(el);
+          tFrag.append(el);
         });
+        T.replaceChildren(tFrag);
         if (n >= 7) {   // 人多時有的玩家框會長高 (判定區 / 裝備多),照固定座位排會和鄰座重疊: 重疊的框互相推開
           const W = T.clientWidth, H = T.clientHeight, bs = [...T.querySelectorAll(".pl")].map(e => ({ e, x: parseFloat(e.style.left), y: parseFloat(e.style.top), w: e.offsetWidth / 2, h: e.offsetHeight / 2 })).filter(o => !isNaN(o.x) && !isNaN(o.y));
           for (let it = 0; it < 40; it++) {
@@ -7702,6 +7712,9 @@
             el.classList.toggle("br", cx > tr.width * 0.72);
           });
         }
+        if (tw) { tw.scrollTop = twTop; tw.scrollLeft = twLeft; }
+        if (docEl && docTop) docEl.scrollTop = docTop;
+        if (document.body && document.body !== docEl && bodyTop) document.body.scrollTop = bodyTop;
       } else {
         expireTableBubbles();
       }
@@ -7808,6 +7821,8 @@
       }
       S.picked = null; S.multi = new Set(); S.tgtPick = null; S.lastCard = null;
       if (pd && pd.id === id && pd.kind === "act") {
+        const docEl = document.scrollingElement, tw = $("#tablewrap");
+        S.actScroll = { docTop: docEl ? docEl.scrollTop : 0, bodyTop: document.body ? document.body.scrollTop : 0, twTop: tw ? tw.scrollTop : 0, t: performance.now() };
         syncPickingAny();
         S.handKey = null;
         if (S.snap) renderHand(S.snap);
@@ -7891,7 +7906,27 @@
       pend && [pend.id, pend.kind, pend.prompt, pend.options.map(o => o.label + o.group)], S.tgtPick && [S.tgtPick.label, S.tgtPick.chosen && S.tgtPick.chosen.join(), S.tgtPick.cid], !pend && rawPend && S.submittedId === rawPend.id]);
       if (S.handKey === hk) return;
       S.handKey = hk;
-      const H = $("#hand"), B = $("#bar"), WB = $("#waitbar"), bot = $("#bottom"), wasOpen = bot.classList.contains("open"); H.textContent = ""; B.textContent = ""; WB.style.display = "none";
+      const H = $("#hand"), B = $("#bar"), WB = $("#waitbar"), bot = $("#bottom"), wasOpen = bot.classList.contains("open");
+      const tw = $("#tablewrap"), twTop = tw ? tw.scrollTop : 0, docEl = document.scrollingElement, docTop = docEl ? docEl.scrollTop : 0, bodyTop = document.body ? document.body.scrollTop : 0, hLeft = H.scrollLeft;
+      const prevBotH = bot.offsetHeight;
+      const hFrag = document.createDocumentFragment(), bFrag = document.createDocumentFragment();
+      const commit = (holdHeight) => {
+        if (holdHeight && getComputedStyle(bot).position !== "fixed" && prevBotH > 0) bot.style.minHeight = prevBotH + "px";
+        else bot.style.minHeight = "";
+        H.replaceChildren(hFrag);
+        B.replaceChildren(bFrag);
+        H.scrollLeft = hLeft;
+        if (tw) tw.scrollTop = twTop;
+        if (docEl && docTop) docEl.scrollTop = docTop;
+        if (document.body && document.body !== docEl && bodyTop) document.body.scrollTop = bodyTop;
+        if (!holdHeight && pend && pend.kind === "act" && S.actScroll && performance.now() - S.actScroll.t < 2500) {
+          const sc = S.actScroll; S.actScroll = null;
+          if (tw && sc.twTop && tw.scrollTop !== sc.twTop) tw.scrollTop = sc.twTop;
+          if (docEl && sc.docTop && docEl.scrollTop !== sc.docTop) docEl.scrollTop = sc.docTop;
+          if (document.body && document.body !== docEl && sc.bodyTop && document.body.scrollTop !== sc.bodyTop) document.body.scrollTop = sc.bodyTop;
+        }
+      };
+      WB.style.display = "none";
       bot.classList.toggle("spec", !me);
       const keepHandOpen = !S.tgtPick || (S.tgtPick.opts && S.tgtPick.opts[0] && S.tgtPick.opts[0].card && S.tgtPick.opts[0].card.name === "丈八蛇矛-雙牌當殺");
       const inFlight = !!(pend && S.submittingId === pend.id);
@@ -7907,7 +7942,7 @@
         }
       }
       if (wasOpen !== nowOpen && S.snap === snap) { S.tableKey = null; renderTable(snap); }
-      if (!me) { B.append(h("span", { class: "meta", text: "觀戰模式: 可在左上調整速度、暫停、單步;右側 AI 思考可看每個決定的理由。" })); return; }
+      if (!me) { bFrag.append(h("span", { class: "meta", text: "觀戰模式: 可在左上調整速度、暫停、單步;右側 AI 思考可看每個決定的理由。" })); commit(false); return; }
       const prevHand = S.pvHand; S.pvHand = new Set((me.hand || []).map(c => c.id));
       const groups = new Map();
       if (pend && pend.kind === "act") for (const o of pend.options) { if (!groups.has(String(o.group))) groups.set(String(o.group), []); groups.get(String(o.group)).push(o); }
@@ -7945,7 +7980,7 @@
         const df = S.pfd || (S.pfd = {}), nw = Date.now();
         if (prevHand && prevHand.size && !prevHand.has(c.id)) df[c.id] = nw;
         if (df[c.id] && nw - df[c.id] < 400) { ce.classList.add("draw-in"); ce.style.animationDelay = `-${nw - df[c.id]}ms`; }
-        H.append(ce);
+        hFrag.append(ce);
       });
       if (!pend) {
         let t = "遊戲結束";
@@ -7957,29 +7992,31 @@
           }
         }
         if (!snap.over) { WB.textContent = t; WB.style.display = "block"; }
+        commit(!!(rawPend && S.submittedId === rawPend.id));
         return;
       }
       if (pend.kind === "act") {
         const tp = S.tgtPick;
         const redraw = () => { S.handKey = null; renderHand(S.snap); renderTable(S.snap); };
         if (tp) {   // 第二步: 選對象 (場上玩家外框發光,直接點;其他選項則列成按鈕)
-          B.append(jiuBtn(tp.opts));
-          B.append(h("span", { class: "pr", text: tp.eq ? tp.label + " — 請點擊發光的裝備 (或下方按鈕)" : tp.list ? tp.label + " — 請選擇" : tpText(tp) }));
-          if (tp.list) tp.opts.forEach(o => B.append(h("button", { class: "primary", text: o.label, onclick: () => submit(pend.id, [o.i]) })));
+          bFrag.append(jiuBtn(tp.opts));
+          bFrag.append(h("span", { class: "pr", text: tp.eq ? tp.label + " — 請點擊發光的裝備 (或下方按鈕)" : tp.list ? tp.label + " — 請選擇" : tpText(tp) }));
+          if (tp.list) tp.opts.forEach(o => bFrag.append(h("button", { class: "primary", text: o.label, onclick: () => submit(pend.id, [o.i]) })));
           if (!tp.list && !tp.eq && !tp.mv && !tp.chain) {
             const cands = tpCands(tp);
             if (cands.length <= 6) {
               cands.forEach(idx => {
                 const q = snap.players[idx];
                 const nm = idx === snap.viewer ? `選自己 (P${idx})` : `P${idx} ${((q && q.disguise_kind === "disguise" && !q.dg_flip && q.disguise) || (q && q.char) || "")}`.trim();
-                B.append(h("button", { class: "primary", text: nm, onclick: () => tpClick(tp, idx, pend) }));
+                bFrag.append(h("button", { class: "primary", text: nm, onclick: () => tpClick(tp, idx, pend) }));
               });
             } else if (snap.viewer != null && cands.includes(snap.viewer)) {
               const meIdx = snap.viewer;
-              B.append(h("button", { class: "primary", text: `選自己 (P${meIdx})`, onclick: () => tpClick(tp, meIdx, pend) }));
+              bFrag.append(h("button", { class: "primary", text: `選自己 (P${meIdx})`, onclick: () => tpClick(tp, meIdx, pend) }));
             }
           }
-          B.append(h("button", { text: "取消", onclick: ev => { if (window.armClickGuard) armClickGuard(ev.clientX, ev.clientY); S.tgtPick = null; S.picked = null; S.handKey = null; redraw(); } }));
+          bFrag.append(h("button", { text: "取消", onclick: ev => { if (window.armClickGuard) armClickGuard(ev.clientX, ev.clientY); S.tgtPick = null; S.picked = null; S.handKey = null; redraw(); } }));
+          commit(false);
           syncActCountdown(snap);
           return;
         }
@@ -7989,26 +8026,27 @@
           S.tgtPick = { pend: pend.id, opts, label, list: !opts.every(o => o.target && o.target.kind === "player"), eq: opts.every(o => o.target && o.target.kind === "equip") };
           redraw();
         };
-        B.append(h("span", { class: "pr", text: pend.prompt }));
+        bFrag.append(h("span", { class: "pr", text: pend.prompt }));
         const sk = new Map();
         pend.options.filter(o => o.card && o.card.kind === "skill").forEach(o => { const k = String(o.group); if (!sk.has(k)) sk.set(k, []); sk.get(k).push(o); });
         const skBtn = (opts, after) => { const nm = opts[0].card.text || opts[0].card.name, vb = opts.every(o => o.target && o.target.kind === "equip") ? "使用技能 " : "發動 "; return h("button", { text: vb + nm, onclick: () => { if (after) after(); use(opts, vb + nm); } }); };
         if (sk.size > 3) {   // 技能太多 (例如陳群的重鑄 x4 + 手牌當突襲) 會把按鈕列撐爆: 收進一顆「技能 ▾」,點開才列出來
           const open = S.skOpen === pend.id;
           const menu = open ? h("div", { class: "skmenu" }, [...sk.values()].map(opts => skBtn(opts, () => { S.skOpen = null; S.handKey = null; }))) : "";
-          B.append(h("span", { class: "skwrap" }, menu, h("button", { class: open ? "on" : "", text: "技能 (" + sk.size + ") " + (open ? "▴" : "▾"), onclick: () => { S.skOpen = open ? null : pend.id; S.handKey = null; redraw(); } })));
-        } else sk.forEach(opts => B.append(skBtn(opts)));
+          bFrag.append(h("span", { class: "skwrap" }, menu, h("button", { class: open ? "on" : "", text: "技能 (" + sk.size + ") " + (open ? "▴" : "▾"), onclick: () => { S.skOpen = open ? null : pend.id; S.handKey = null; redraw(); } })));
+        } else sk.forEach(opts => bFrag.append(skBtn(opts)));
         if (S.picked != null && groups.has(String(S.picked))) {
           const opts = groups.get(String(S.picked)), c0 = opts[0].card;
           const nm = c0 ? (c0.text || c0.name) : opts[0].label;
-          B.append(jiuBtn(opts));
+          bFrag.append(jiuBtn(opts));
           const ks = kindsOf(opts);
-          if (ks.size > 1) ks.forEach((os, k) => { const c1 = os[0].card, lab = k ? "當作 " + (c1.as_full || c1.as) : "使用 " + (c1.real_full || c1.text || c1.name); B.append(h("button", { type: "button", "data-i": String(os[0].i), class: "primary", text: lab, onclick: () => { S.tgtPick = null; beginTarget(os); if (S.tgtPick) redraw(); else use(os, lab); } })); });
+          if (ks.size > 1) ks.forEach((os, k) => { const c1 = os[0].card, lab = k ? "當作 " + (c1.as_full || c1.as) : "使用 " + (c1.real_full || c1.text || c1.name); bFrag.append(h("button", { type: "button", "data-i": String(os[0].i), class: "primary", text: lab, onclick: () => { S.tgtPick = null; beginTarget(os); if (S.tgtPick) redraw(); else use(os, lab); } })); });
           else if (opts.length > 1 && !opts.every(o => o.target && (o.target.kind === "player" || o.target.kind === "equip" || o.target.kind === "multi" || o.target.kind === "move")))   // 同一張牌有好幾種功能 (不是選對象): 第一次點就把每種功能列成按鈕,不要等按了「使用」才再選
-            opts.forEach(o => B.append(h("button", { type: "button", "data-i": String(o.i), class: "primary", text: o.label || ("使用 " + nm), onclick: () => use([o], o.label || ("使用 " + nm)) })));
-          else if (!(opts.every(tpPl) || opts.every(tpMulti) || opts.every(tpMv))) { const k1 = [...ks.keys()][0], asN = k1 ? "當作 " + (c0.as_full || c0.as) + " 使用" : "使用 " + nm; B.append(h("button", { type: "button", "data-i": String(opts[0].i), class: "primary", text: asN, onclick: () => use(opts, asN) })); }   // 只有技能轉換能用 (例如關羽的閃 / 桃): 明講是當作什麼牌
+            opts.forEach(o => bFrag.append(h("button", { type: "button", "data-i": String(o.i), class: "primary", text: o.label || ("使用 " + nm), onclick: () => use([o], o.label || ("使用 " + nm)) })));
+          else if (!(opts.every(tpPl) || opts.every(tpMulti) || opts.every(tpMv))) { const k1 = [...ks.keys()][0], asN = k1 ? "當作 " + (c0.as_full || c0.as) + " 使用" : "使用 " + nm; bFrag.append(h("button", { type: "button", "data-i": String(opts[0].i), class: "primary", text: asN, onclick: () => use(opts, asN) })); }   // 只有技能轉換能用 (例如關羽的閃 / 桃): 明講是當作什麼牌
         }
-        B.append(h("button", { type: "button", text: "結束出牌", style: { marginLeft: "10px" }, onclick: () => submit(pend.id, []) }));
+        bFrag.append(h("button", { type: "button", text: "結束出牌", style: { marginLeft: "10px" }, onclick: () => submit(pend.id, []) }));
+        commit(false);
         syncActCountdown(snap);
       }
     }
