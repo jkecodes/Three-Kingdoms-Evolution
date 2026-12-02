@@ -2317,15 +2317,19 @@ class Game:
                     self.discard_card(p, c)
                 self.log(f"{p.name} 發憤圖強棄 {k} 張")
         extra = 0 if p.char.skip_discard(self, p) else p.char.discard_amount(self, p, len(p.hand) - self.hand_cap(p))
+        extra = min(max(0, extra), len(p.hand))
+        disc = []
         if extra > 0:
             self.in_discard_phase = True   # 棄牌階段自己丟的牌不算「被捨棄」(袁術不觸發)
             try:
-                for c in p.agent.choose_discard(self, p, extra, list(p.hand)):
+                disc = list(p.agent.choose_discard(self, p, extra, list(p.hand)))
+                for c in disc:
                     self.discard_card(p, c)
             finally:
                 self.in_discard_phase = False
-            self.log(f"{p.name} 棄 {extra} 張")
-        p.turn_flags["discarded"] = max(0, extra)
+            if disc:
+                self.log(f"{p.name} 棄 {len(disc)} 張")
+        p.turn_flags["discarded"] = len(disc)
         self.new_chain()
         p.char.after_discard(self, p)
         p.char.end_turn(self, p)
