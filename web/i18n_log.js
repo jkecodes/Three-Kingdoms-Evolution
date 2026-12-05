@@ -139,6 +139,7 @@ window.SGS_LOG_TPL = [
 ["呂布「無效」: 這張無懈沒有效果 -> 結算後錦囊生效", "呂布 \"Void\": this Nullify has no effect -> the trick takes effect", "呂布「無効」: この無懈は効果なし -> 錦囊は有効"],
 ["{} 對 無懈 發動 {}", "{1} activates {2} against the Nullify", "{1} が無懈に対して {2} を発動"],
 ["呂布「無效」: {} 沒有效果", "呂布 \"Void\": {1} has no effect", "呂布「無効」: {1} は効果なし"],
+["{} 的武將牌是背面,{} 沒有效果", "{1}'s character card is face-down: {2} has no effect", "{1} の武将カードは裏向き: {2} は効果なし"],
 ["基本牌: 交給 {}", "Basic card: given to {1}", "基本札: {1} に渡す"],
 ["孔雀羽扇: 這張殺造成火焰傷害", "Peacock Fan: this Slash deals fire damage", "孔雀羽扇: この殺は火ダメージ"],
 ["孤注一擲判定 {} (N={})", "All-In judgement {1} (N={2})", "孤注一擲の判定 {1}(N={2})"],

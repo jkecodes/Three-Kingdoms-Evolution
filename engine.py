@@ -1642,6 +1642,9 @@ class Game:
             self.chain_all_window(p, card, tgt)   # 「全部都問」模式: 技能發動也先問大家有沒有 ⚡ 可接
             if not p.alive:
                 return
+            if card.name != "丈八蛇矛-雙牌當殺" and p.char is NO_SKILL:   # 連鎖上被降雷翻面: 後出的先結算,輪到這個武將技能時已經失效
+                self.log(f"  {p.name} 的武將牌是背面,{card.name} 沒有效果")
+                return
             card.run(self, p, tgt)
             return
         self.cur_card = card
