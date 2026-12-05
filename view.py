@@ -307,12 +307,13 @@ def player_dict(g, p, viewer, show_all, nicks={}, humans=(), m_host=(), lvs={}, 
     show_hand = show_all or p.idx == viewer
     sub_c = (p.disguise or p.alias or [None])[0]   # 翻面: 標記先藏起來;偽裝 / 化身成別人: 改顯示新武將的標記;變回來才恢復原本的
     hide_bd = bool(p.flipped)
+    hand = list(p.hand)
     return {
         "idx": p.idx, "name": p.name if reveal else fog_text(p.name, g, viewer, False),
         "char": p._char.name if p._char.name != "無名" else "", "faction": p._char.faction,
         "disguise": p.disguise[0].name if p.disguise else (p.alias[0].name if p.alias else None), "disguise_kind": "disguise" if p.disguise else "alias" if p.alias else None,
         "role": p.role if (reveal or p.role == "無") else "?", "hp": p.hp, "maxhp": p.maxhp, "alive": p.alive,   # 無身分 / 暗殺目標模式: 大家都沒有身分,不用顯示「?」
-        "hand_n": len(p.hand), "hand": [card_dict(c) for c in p.hand] if show_hand else None,
+        "hand_n": len(hand), "hand": [card_dict(c) for c in hand] if show_hand else None,
         "equip": {k: (card_dict(v) if v else None) for k, v in p.equip.items()},
         "judge": [card_dict(c) for c in p.judge], "stash_n": len(p.stash),
         "chained": p.chained, "flipped": p.flipped, "dg_flip": p.dg_flip, "is_viewer": p.idx == viewer, "nick": nicks.get(p.idx), "lv": lvs.get(p.idx), "avatar": avs.get(p.idx), "human": p.idx in humans, "host_seat": bool(m_host) and p.idx in m_host,

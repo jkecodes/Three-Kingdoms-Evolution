@@ -956,11 +956,6 @@
       display: block
     }
 
-    #log>div {
-      content-visibility: auto;
-      contain-intrinsic-size: 28px
-    }
-
     #log div {
       padding: 2px 0 2px 8px;
       font-size: 13px;
@@ -4185,6 +4180,10 @@
         opacity: .32
       }
 
+      body.picking-any #bottom:not(.open) #hand .card.ok {   /* 收起的手牌露出的上緣仍可點: 選目標中直接改選別張牌 */
+        pointer-events: auto
+      }
+
       #hand.rising,
       #hand.rising * {
         pointer-events: none !important
@@ -7331,6 +7330,7 @@
       });
       e.addEventListener("mouseleave", () => { $("#prev").style.display = "none"; });
     }
+    function handCountOf(p) { return Math.max(0, (p && p.is_viewer && Array.isArray(p.hand) ? p.hand.length : (p && p.hand_n)) | 0); }
     function bindCharPrev(e, p) {   // 滑鼠移到場上武將牌: 跟卡牌一樣顯示大圖與技能
       e.classList.add("hasprev");   // 全域 mousemove 只在滑鼠離開 .hasprev 才收起資訊框
       e.addEventListener("mouseenter", () => {
@@ -7342,7 +7342,7 @@
         if (!c) return;
         const P = $("#prev"); P.textContent = "";
         if (c.img) P.append(h("img", { src: gi(c.img) }));
-        const st = [`體力 ${p.hp}/${p.maxhp}`, `手牌 ${p.hand_n}`]; if (p.role !== "?" && p.role !== "無") st.push(p.role);
+        const st = [`體力 ${p.hp}/${p.maxhp}`, `手牌 ${handCountOf(p)}`]; if (p.role !== "?" && p.role !== "無") st.push(p.role);
         P.append(...[h("h4", { text: `${c.faction} ${c.name}` }), note ? h("p", { style: { color: "var(--gold)", fontWeight: 700 }, text: note }) : null, h("p", { class: "meta", text: st.join(" / ") }),
         ...(c.skills || []).map((t, i) => h("p", { text: /^\d+[.、]/.test(t) || c.skills.length < 2 ? t : (i + 1) + ". " + t }))].filter(Boolean));   // 不能把 null 直接丟給 append (會顯示成文字 null)
         P.style.display = "block";
@@ -7373,13 +7373,13 @@
       if (p.disguise && !p.dg_flip && (!p.flipped || p.disguise_kind === "disguise")) {
         const d = (S.roster || []).find(x => x.name === p.disguise);
         if (d) {
-          const stt = [`體力 ${p.hp}/${p.maxhp}`, `手牌 ${p.hand_n}`]; if (p.role !== "?" && p.role !== "無") stt.push(p.role);
+          const stt = [`體力 ${p.hp}/${p.maxhp}`, `手牌 ${handCountOf(p)}`]; if (p.role !== "?" && p.role !== "無") stt.push(p.role);
           box.append(h("div", { class: "modal info-pop" }, h("div", { class: "cidual", style: { display: "flex", gap: "14px", flexWrap: "wrap", justifyContent: "center", maxHeight: "calc(100vh / var(--uz) - 310px)", overflow: "auto" } },
             charBody(d, p.disguise_kind === "alias" ? `化身為 · 這回合擁有他的技能` : `偽裝成 · 這回合擁有他的技能`, p.disguise_kind === "alias" ? "🌀 化身為" : "🎭 偽裝成"), charBody(c, `原本的武將 · 體力上限 ${c.maxhp} · 目前: ${stt.join(" / ")}`, "原本的武將", p))));
           return;
         }
       }
-      const st = [`體力 ${p.hp}/${p.maxhp}`, `手牌 ${p.hand_n}`];
+      const st = [`體力 ${p.hp}/${p.maxhp}`, `手牌 ${handCountOf(p)}`];
       if (p.role !== "?" && p.role !== "無") st.push(p.role);
       if (p.chained) st.push("橫置"); if (p.disguise && p.disguise_kind === "disguise" ? p.dg_flip : p.flipped) st.push("翻面"); if (!p.alive) st.push("已陣亡");
       const body = h("div", { class: "ci char" }, c.img ? h("img", { src: gi(c.img) }) : "",
@@ -7614,7 +7614,7 @@
         snap.players.map(p => {
           const th = S.lastTh[p.idx];
           const thShow = !!(th && th._ts && (nowTs - th._ts) < 3200 && !/不發動|不出|不響應|不使用|不用|放棄|跳過/.test(th.title) && snap.thoughts_visible && p.alive && snap.viewer !== p.idx && !snap.over);
-          return [p.idx, p.hp, p.maxhp, p.char, p.disguise, p.disguise_kind, p.dg_flip, p.flipped, p.chained, p.role, p.hand_n, p.stash_n, p.alive, p.is_viewer, p.human, p.nick, p.avatar, p.lv, p.host_seat, p.target, p.equip, p.judge, p.badges, snap.viewer == null ? p.hand : null, thShow ? [th._ts, th.title] : null];
+          return [p.idx, p.hp, p.maxhp, p.char, p.disguise, p.disguise_kind, p.dg_flip, p.flipped, p.chained, p.role, handCountOf(p), p.stash_n, p.alive, p.is_viewer, p.human, p.nick, p.avatar, p.lv, p.host_seat, p.target, p.equip, p.judge, p.badges, snap.viewer == null ? p.hand : null, thShow ? [th._ts, th.title] : null];
         })
       ]);
       const needBuild = S.tableKey !== tk;
@@ -7658,7 +7658,7 @@
           (p.badges || []).forEach(b => tags.append(h("span", { class: "tag bd bd-" + b.k, text: b.t })));
           if (myTarget === p.idx) tags.append(h("span", { class: "tag hunt", title: "你的暗殺目標: 親手殺死他就獲勝", text: "🎯 你的目標" }));
           else if (p.target != null && snap.viewer == null) tags.append(h("span", { class: "tag hunt", title: "他的暗殺目標", text: "🎯→P" + p.target }));
-          const hn = Math.max(0, p.hand_n | 0);
+          const hn = handCountOf(p);
           const inf = h("div", { class: "inf" },
             h("div", { class: "nm" }, h("span", { class: "pn", title: p.char || "", text: "P" + p.idx + " " + ((p.disguise_kind === "disguise" && !p.dg_flip && p.disguise) || p.char || "無名") }), role, winners.has(p.idx) ? h("span", { class: "winb", text: "🏆 勝" }) : ""),
             h("div", {}, hearts(p)), (zhPick && zhPick.has(p.idx) ? h("div", { class: "meta hpick", title: "隨機選一張手牌", text: "手牌 " + hn + " ▸", onclick: ev => { ev.stopPropagation(); zsub(zhPick.get(p.idx))(); } }) : h("div", { class: "meta" }, "手牌 " + hn, bkEl(p.idx))), h("div", Object.assign({ class: "who " + (p.is_viewer ? "me" : p.human && p.nick ? "hum" : "ai") }, ((a) => a && !passClick ? { class: "who " + (p.is_viewer ? "me" : p.human && p.nick ? "hum" : "ai") + " clk", title: "查看個人資訊", onclick: ev => { ev.stopPropagation(); showPlayer(a); } } : {})(((snap.online || []).find(o => o.seat === p.idx && o.acc) || {}).acc)), (p.nick || p.is_viewer) ? avEl(p.avatar, (snap.avstyles || {})[p.idx], { class: "av" }) : avEl("bot", (snap.avstyles || {})[p.idx], { class: "av" }), h("span", { class: "wn" }, (p.is_viewer ? "你" + (p.nick ? "(" + p.nick + ")" : "") : p.human ? (p.nick || "🤖 電腦代打") : "🤖 電腦" + (snap.ai_lv && snap.ai_lv[p.idx] ? " · " + diffLabels()[snap.ai_lv[p.idx] - 1] : ""))), p.host_seat ? h("span", { class: "hst", title: "房主" }, " 👑", h("span", { class: "hstx", text: "房主" })) : "", p.nick || p.is_viewer ? h("div", { class: "whorank" }, rkp(p.lv, true)) : null),   // 段位 (轉生 + 段位標籤) 放在名字下面一行
@@ -8352,10 +8352,12 @@
     }
     {
       const L = $("#log"), fb = $("#follow");
-      let lastLogTop = 0, userScrollAt = 0;
+      let lastLogTop = 0, userScrollAt = 0, followUserOnAt = 0;
       window._syncLogTop = t => { lastLogTop = t; };
       if (fb) fb.addEventListener("change", () => {
         if (fb.checked && L) {
+          userScrollAt = 0;
+          followUserOnAt = performance.now();
           const pin = () => {
             if (!fb.checked || !L.isConnected) return;
             logProgScroll = performance.now(); L.scrollTop = L.scrollHeight; lastLogTop = L.scrollTop;
@@ -8373,7 +8375,7 @@
           if (!fb || performance.now() - logProgScroll < 450) { lastLogTop = top; return; }
           const atBottom = L.scrollHeight - top - L.clientHeight <= 28;
           if (atBottom) fb.checked = true;
-          else if (top < lastLogTop - 4 && performance.now() - userScrollAt < 800) fb.checked = false;
+          else if (top < lastLogTop - 4 && performance.now() - userScrollAt < 800 && performance.now() - followUserOnAt > 1200) fb.checked = false;
           lastLogTop = top;
         }, { passive: true });
         let ht = null, hx = 0, hy = 0;
@@ -9232,6 +9234,7 @@
     $("#ctext").addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); sendChat(); } });
     document.querySelectorAll("#tabs button, #mnav button").forEach(b => b.addEventListener("click", () => {
       const lb = $("#logbar"); if (lb) lb.style.display = (b.dataset.t || b.dataset.m) === "log" ? "" : "none";   // 只有對局紀錄分頁顯示
+      if ((b.dataset.t || b.dataset.m) === "log") requestAnimationFrame(() => { const L = $("#log"), f = $("#follow"); if (L && f && f.checked) { logProgScroll = performance.now(); L.scrollTop = L.scrollHeight; if (window._syncLogTop) window._syncLogTop(L.scrollTop); } });   // 分頁藏起來時捲動沒有作用,切回來補捲到最新
       if ((b.dataset.t || b.dataset.m) === "cc") { S.chatUnread = 0; updChatBadge(); if (window.SGSCH) SGSCH.shown(); setTimeout(() => { const L = $("#cl"); L.scrollTop = L.scrollHeight; }, 0); }
     }));
     /* ---------- 視窗進場動畫: 只在「原本沒有視窗,新跳出一個」時播;畫面重繪 (先清空再放回) 不重播,避免閃爍 ---------- */
