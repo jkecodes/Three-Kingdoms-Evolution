@@ -2316,12 +2316,19 @@ class Handler(BaseHTTPRequestHandler):
             pass
 
     def _lang(self):
-        """介面語言 (前端存在 cookie sgs_lang): 卡面的印章字要跟著換。"""
+        """介面語言 (前端存在 cookie sgs_lang,缺省時依 Accept-Language): 卡面的印章字要跟著換。"""
         for part in (self.headers.get("Cookie") or "").split(";"):
             k, _, v = part.strip().partition("=")
             if k == "sgs_lang":
                 return v if v in ("en", "ja") else ""
-        return ""
+        al = (self.headers.get("Accept-Language") or "").lower()
+        for item in al.split(","):
+            code = item.split(";", 1)[0].strip()
+            if code.startswith("zh"):
+                return ""
+            if code.startswith("ja"):
+                return "ja"
+        return "en" if al else ""
 
     def _ip(self):
         """連線來源 IP。只有本機反向代理 (Caddy) 轉來的連線才相信 X-Forwarded-For。"""

@@ -4,11 +4,30 @@
 (function () {
   "use strict";
   const LANGS = [["zh", "繁體中文"], ["en", "English"], ["ja", "日本語"]];
-  let lang = "zh";
-  try { lang = localStorage.getItem("sgs_lang") || "zh"; } catch (e) { }
-  if (!LANGS.some(l => l[0] === lang)) lang = "zh";
+  const ZH_TZS = new Set(["Asia/Taipei", "Asia/Hong_Kong", "Asia/Macau", "Asia/Macao", "Hongkong"]);
+  const JA_TZS = new Set(["Asia/Tokyo", "Japan"]);
+  function detectLang() {
+    try {
+      const list = Array.isArray(navigator.languages) && navigator.languages.length ? navigator.languages : [navigator.language];
+      for (const item of list) {
+        const l = String(item || "").toLowerCase();
+        if (l.startsWith("zh")) return "zh";
+        if (l.startsWith("ja")) return "ja";
+      }
+    } catch (e) { }
+    try {
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (ZH_TZS.has(tz)) return "zh";
+      if (JA_TZS.has(tz)) return "ja";
+    } catch (e) { }
+    return "en";
+  }
+  let lang = "";
+  try { lang = localStorage.getItem("sgs_lang") || ""; } catch (e) { }
+  if (!LANGS.some(l => l[0] === lang)) lang = detectLang();
   function saveLangCookie() { try { document.cookie = "sgs_lang=" + lang + ";path=/;max-age=31536000;SameSite=Lax"; } catch (e) { } }   // 卡面印章字由伺服器依語言畫,要讓它知道目前語言
   saveLangCookie();
+  try { document.documentElement.lang = lang === "zh" ? "zh-Hant" : lang; } catch (e) { }
 
   /* ---------- 詞典: [中文, English, 日本語] ---------- */
   const W = [
@@ -449,37 +468,49 @@
   const origAttr = new WeakMap();
   const ATTRS = ["title", "placeholder", "aria-label", "alt"];
   let busy = false;
-  function doText(n) {
+  function doText(n, refresh) {
     const v = n.nodeValue;
     const o = orig.get(n);
-    if (o && o.out === v) { if (lang === "zh") { n.nodeValue = o.zh; orig.delete(n); } return; }
+    if (o && o.out === v) {
+      if (lang === "zh") { n.nodeValue = o.zh; orig.delete(n); return; }
+      if (!refresh || o.marked) return;
+      const out = tr(o.zh);
+      if (out !== o.out) { o.out = out; n.nodeValue = out; }
+      return;
+    }
     if (lang === "zh") return;
     const out = tr(v);
     if (out !== v) { orig.set(n, { zh: v, out }); n.nodeValue = out; }
   }
-  function doAttrs(e) {
+  function doAttrs(e, refresh) {
     if (!e.getAttribute) return;
     let rec = origAttr.get(e);
     for (const a of ATTRS) {
       if (!e.hasAttribute(a)) continue;
       const v = e.getAttribute(a);
-      if (rec && rec[a] && rec[a].out === v) { if (lang === "zh") { e.setAttribute(a, rec[a].zh); delete rec[a]; } continue; }
+      if (rec && rec[a] && rec[a].out === v) {
+        if (lang === "zh") { e.setAttribute(a, rec[a].zh); delete rec[a]; continue; }
+        if (!refresh) continue;
+        const out = tr(rec[a].zh);
+        if (out !== rec[a].out) { rec[a].out = out; e.setAttribute(a, out); }
+        continue;
+      }
       if (lang === "zh") continue;
       const out = tr(v);
       if (out !== v) { if (!rec) { rec = {}; origAttr.set(e, rec); } rec[a] = { zh: v, out }; e.setAttribute(a, out); }
     }
   }
-  function walk(root) {
+  function walk(root, refresh) {
     if (!root) return;
-    if (root.nodeType === 3) return doText(root);
+    if (root.nodeType === 3) return doText(root, refresh);
     if (root.nodeType !== 1) return;
     if (root.tagName === "SCRIPT" || root.tagName === "STYLE") return;
-    doAttrs(root);
+    doAttrs(root, refresh);
     const w = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
     let n;
     while ((n = w.nextNode())) {
-      if (n.nodeType === 3) { if (n.parentNode && (n.parentNode.tagName === "SCRIPT" || n.parentNode.tagName === "STYLE")) continue; doText(n); }
-      else doAttrs(n);
+      if (n.nodeType === 3) { if (n.parentNode && (n.parentNode.tagName === "SCRIPT" || n.parentNode.tagName === "STYLE")) continue; doText(n, refresh); }
+      else doAttrs(n, refresh);
     }
   }
   let everNonZh = lang !== "zh";
@@ -495,11 +526,11 @@
     } finally { busy = false; mo.takeRecords(); }
   });
   function start() { mo.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS }); }
-  function apply() {
+  function apply(refresh) {
     busy = true;
     try {
       build();
-      walk(document.body);
+      walk(document.body, refresh);
       const T = document.querySelector("title");
       if (T) { if (!T._zh) T._zh = T.textContent; T.textContent = lang === "zh" ? T._zh : tr(T._zh); }
       document.documentElement.lang = lang === "zh" ? "zh-Hant" : lang;
@@ -717,10 +748,11 @@
     if (top && bn) top.insertBefore(tb, bn);   // 語言選單移進設定頁
     start();
     cssTexts();
-    loadExact().then(() => { apply(); });
+    apply();
+    if (lang !== "zh") loadExact().then(() => { apply(true); });
     try { if (!localStorage.getItem("sgs_tut_seen")) { localStorage.setItem("sgs_tut_seen", "1"); } } catch (e) { }
   }
-  function mark(n) { orig.set(n, { zh: n.nodeValue, out: n.nodeValue }); return n; }   // 已經翻好的文字節點: 不要讓逐節點翻譯再碰一次
+  function mark(n) { orig.set(n, { zh: n.nodeValue, out: n.nodeValue, marked: true }); return n; }   // 已經翻好的文字節點: 不要讓逐節點翻譯再碰一次
   window.SGS_I18N = { renderCardPane, setLang, tr, mark, openTut, get lang() { return lang; } };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 })();
