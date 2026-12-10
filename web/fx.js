@@ -485,7 +485,10 @@
           let r = null; try { r = await (await fetch("/api/delete_account", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tok: TOK, pw }) })).json(); } catch (e) { }
           if (r && r.ok) { alert("帳號已刪除"); try { logout(); } catch (e) { location.reload(); } } else alert((r && r.error) || "刪除失敗");
         };
-        return el("div", { className: "setrow", style: "flex-wrap:nowrap;gap:8px" }, el("span", { className: "sl", textContent: "UID", style: "width:auto" }), el("span", { className: "meta", textContent: String(uid || "—"), style: "flex:1;min-width:0;white-space:nowrap" }), lo, del);   // 登出和刪除帳號固定同一行 (手機也一樣)
+        const gbox = el("div", { className: "setrow", style: "flex-wrap:wrap;gap:8px;align-items:center" });   // Google 綁定 / 解除 (伺服器沒開 Google 登入就不會有內容)
+        try { fillGoogleLine(gbox, { beforeDialog: () => { const d = document.getElementById("setdlg"); if (d) d.remove(); } }); } catch (e) { }
+        const uidRow = el("div", { className: "setrow", style: "flex-wrap:nowrap;gap:8px" }, el("span", { className: "sl", textContent: "UID", style: "width:auto" }), el("span", { className: "meta", textContent: String(uid || "—"), style: "flex:1;min-width:0;white-space:nowrap" }), lo, del);   // 登出和刪除帳號固定同一行 (手機也一樣)
+        return el("div", {}, gbox, uidRow);
       };
       const spTop = document.getElementById("speed");   // 平板寬度不夠時上方那條會藏起來,所以設定裡也放一份 (同一個值)
       const spv = el("span", { className: "sv", textContent: spTop ? (+spTop.value).toFixed(2) + "s" : "" });

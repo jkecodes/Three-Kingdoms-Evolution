@@ -57,7 +57,7 @@ def delete_self(ctx, tok, pw):
     return {"ok": True}
 
 
-def _rename(ctx, k, a, tok, new):
+def _rename(ctx, k, a, tok, new, backup=True):
     """改帳號名稱: 帳號 key (小寫名稱) 會換掉,好友清單 / 備註 / 私訊都跟著搬。回傳 (新 key, 錯誤訊息)。"""
     A, P, S = ctx["ACCOUNTS"], ctx["PROFILES"], ctx["SOCIAL"]
     new = (new or "").strip()
@@ -75,7 +75,8 @@ def _rename(ctx, k, a, tok, new):
         return None, "寫死在程式裡的開發者 / 測試者帳號不能改名 (標籤是依帳號名稱判斷的)"
     if nk in P.DEVS or nk in P.TESTERS:
         return None, "這個名稱保留給開發者 / 測試者,不能用"
-    _backup(ctx)
+    if backup:   # 玩家自己改名不用每次都備份一份 (開發者管理介面改名才備份)
+        _backup(ctx)
     with A.lock:
         A.d.pop(k, None)
         a["user"] = new

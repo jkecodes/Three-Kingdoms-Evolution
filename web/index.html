@@ -7116,6 +7116,10 @@
         style="margin-top:8px">
       <div id="aerr" class="aerr"></div>
       <button id="asubmit" class="primary big">登入</button>
+      <div id="gwrap" style="display:none;flex-direction:column;align-items:center;gap:8px">
+        <div class="meta">或</div>
+        <div id="gbtn" style="min-height:44px"></div>
+      </div>
     </div>
   </div>
   <div id="rooms">
@@ -9939,8 +9943,10 @@
           chars.length ? h("div", {}, chars) : h("div", { class: "meta", text: "還沒有紀錄 (入座打完一場就會出現)" }),
           h("div", { style: { marginTop: "14px", display: "flex", gap: "8px", alignItems: "center" } },
             h("span", { class: "meta", style: { flex: 1 }, text: "帳號: " + (S.user || "") }),
+            h("button", { text: "✎ 改名", onclick: () => showRenameDialog() }),
             h("button", { text: "🔑 修改密碼", onclick: () => { close(); showPwDialog(false); } }),
             h("button", { text: "登出", onclick: logout })),
+          (() => { const gl = h("div", { class: "meta", style: { marginTop: "6px", display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" } }); fillGoogleLine(gl); return gl; })(),
           h("div", { class: "meta", style: { marginTop: "6px", display: "flex", gap: "8px", alignItems: "center" } },
             h("span", { style: { flex: 1, wordBreak: "break-all" }, text: "UID: " + p.uuid }),
             h("button", { text: "複製", onclick: e => { const b = e.target, ok = () => { b.textContent = "已複製"; }; if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(p.uuid).then(ok); else { const t = h("textarea", {}); t.value = p.uuid; document.body.append(t); t.select(); try { document.execCommand("copy"); ok(); } catch (x) { } t.remove(); } } }))))));
@@ -10033,24 +10039,121 @@
     setInterval(() => loadProfile(false), 15000); loadProfile(true);
     /* ---------- 登入 / 註冊 ---------- */
     let AUTH_MODE = "login";
+    let GOK = false, GCRED = "";   // GOK: 伺服器有開 Google 登入;GCRED: 剛通過驗證、還在等玩家取名字的 Google 憑證
     function setAuthMode(m) {
       AUTH_MODE = m;
+      const g = m === "g";   // Google 驗證通過、第一次來: 只要取一個使用者名稱,不用密碼
+      $("#apw").style.display = g ? "none" : ""; $("#gwrap").style.display = GOK && !g ? "flex" : "none";
+      $("#authmsg").textContent = g ? "Google 驗證成功!請取一個使用者名稱 (之後都用 Google 登入)" : "";
       $("#aLogin").classList.toggle("on", m === "login"); $("#aReg").classList.toggle("on", m === "reg");
-      $("#auser").placeholder = m === "reg" ? "設定使用者名稱 (2~10 字)" : "使用者名稱 或 UID";
+      $("#auser").placeholder = g ? "設定使用者名稱 (2~10 字)" : m === "reg" ? "設定使用者名稱 (2~10 字)" : "使用者名稱 或 UID";
       $("#apw").placeholder = m === "reg" ? "設定密碼 (至少 8 個字元)" : "密碼";
       $("#apw").autocomplete = m === "reg" ? "new-password" : "current-password";
-      $("#asubmit").textContent = m === "reg" ? "註冊" : "登入"; $("#aerr").textContent = "";
+      $("#asubmit").textContent = g ? "完成註冊" : m === "reg" ? "註冊" : "登入"; $("#aerr").textContent = "";
     }
-    function showAuth(msg) { $("#auth").classList.add("on"); $("#authmsg").textContent = msg || ""; }
+    /* ---------- Google 登入 / 綁定 (伺服器有設定用戶端 ID 才會出現) ---------- */
+    let GCLIENT = null, GCB = null;
+    function gsiLoad() {
+      if (GCLIENT) return GCLIENT;
+      GCLIENT = (async () => {
+        let id = ""; try { id = (await (await fetch("/api/about")).json()).google_client_id || ""; } catch (e) { }
+        if (!id) return "";
+        const ok = () => !!(window.google && google.accounts && google.accounts.id);
+        if (!ok()) await new Promise(res => { const s = document.createElement("script"); s.src = "https://accounts.google.com/gsi/client"; s.async = true; s.onload = res; s.onerror = res; document.head.append(s); });
+        if (!ok()) return "";
+        google.accounts.id.initialize({ client_id: id, callback: r => { if (GCB && r && r.credential) GCB(r.credential); }, auto_select: false });
+        return id;
+      })();
+      return GCLIENT;
+    }
+    async function gsiButton(el, cb, text) {
+      if (!(await gsiLoad())) return false;
+      GCB = cb; el.textContent = "";
+      google.accounts.id.renderButton(el, { type: "standard", theme: "filled_black", size: "large", text: text || "continue_with", shape: "pill", width: 280 });
+      return true;
+    }
+    function authDone(r) {
+      try { if (r.via_uid) sessionStorage.setItem("sgs_via_uid", r.user); } catch (e) { }   // 用 UID 登入的: 進去後提醒改用帳號
+      try { localStorage.setItem("sgs_tok", r.tok); localStorage.removeItem("sgs_theme"); localStorage.setItem("nick", r.user.slice(0, 10)); } catch (e) { }
+      const u = new URL(location.href); u.searchParams.delete("tok"); history.replaceState(null, "", u); location.reload();
+    }
+    async function googleAuth(credential, user) {
+      let r; try { r = await (await fetch("/api/google", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ credential, user, tok: TOK }) })).json(); } catch (e) { $("#aerr").textContent = "連線失敗,請再試一次"; return; }
+      if (r.need_name) {
+        GCRED = credential; setAuthMode("g");
+        if (r.error) $("#aerr").textContent = r.error; else if (r.suggest && !$("#auser").value) $("#auser").value = r.suggest;
+        return;
+      }
+      if (!r.ok) { $("#aerr").textContent = r.error || "失敗"; return; }
+      authDone(r);
+    }
+    function showUnbindDialog(onDone) {   // Google 專屬帳號解除綁定: 要先設定密碼,之後改用帳號 + 密碼登入 (onDone: 關掉視窗後做什麼,預設回個人資訊)
+      const M = $("#modal2"); M.textContent = "";
+      const back = () => { M.textContent = ""; (onDone || showProfile)(); };
+      const mk = ph => h("input", { type: "password", maxlength: 64, placeholder: ph, autocomplete: "new-password", style: { width: "100%", marginTop: "8px" } });
+      const n1 = mk("設定密碼 (8 字以上,不能是 12345)"), n2 = mk("再輸入一次密碼");
+      const err = h("div", { class: "aerr", style: { minHeight: "20px" } });
+      const go = async () => {
+        if (n1.value !== n2.value) { err.textContent = "兩次輸入的密碼不一樣"; return; }
+        const r = await api("/api/google_unbind", { pw: n1.value });
+        if (!r.ok) { err.textContent = r.error || "失敗"; return; }
+        toast("已解除 Google 綁定,之後請用帳號和密碼登入", "ok"); back();
+      };
+      [n1, n2].forEach(i => i.onkeydown = e => { if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) go(); });
+      M.append(h("div", { class: "modal", style: { zIndex: 7500 }, onclick: e => { if (e.target.classList.contains("modal")) back(); } }, h("div", { class: "dlg", style: { maxWidth: "400px" } },
+        h("div", { class: "dh" }, h("div", {}, h("h3", { text: "解除 Google 綁定" })), h("button", { class: "x", text: "✕", onclick: back })),
+        h("div", { class: "dbody" },
+          h("div", { class: "meta", style: { lineHeight: 1.5 }, text: "這個帳號目前只能用 Google 登入。解除綁定前,請先設定一組密碼,之後改用帳號和密碼登入。" }),
+          n1, n2, err, h("button", { class: "primary", text: "設定密碼並解除綁定", style: { marginTop: "10px", width: "100%" }, onclick: go })))));
+      setTimeout(() => n1.focus(), 50);
+    }
+    function showRenameDialog() {   // 改使用者名稱 (登入用的帳號名稱): 隨時可改,不能和別人重複
+      const M = $("#modal2"); M.textContent = "";
+      const back = () => { M.textContent = ""; showProfile(); };
+      const inp = h("input", { type: "text", maxlength: 10, value: S.user || "", placeholder: "新的使用者名稱 (2~10 字)", style: { width: "100%", marginTop: "8px" } });
+      const err = h("div", { class: "aerr", style: { minHeight: "20px" } });
+      const go = async () => {
+        const v = inp.value.trim();
+        if (v === S.user) { back(); return; }
+        const r = await api("/api/rename", { name: v });
+        if (!r.ok) { err.textContent = r.error || "失敗"; return; }
+        S.user = r.user; toast("使用者名稱已改為「" + r.user + "」", "ok"); back();
+      };
+      inp.onkeydown = e => { if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) go(); };
+      M.append(h("div", { class: "modal", style: { zIndex: 7500 }, onclick: e => { if (e.target.classList.contains("modal")) back(); } }, h("div", { class: "dlg", style: { maxWidth: "400px" } },
+        h("div", { class: "dh" }, h("div", {}, h("h3", { text: "✎ 修改使用者名稱" })), h("button", { class: "x", text: "✕", onclick: back })),
+        h("div", { class: "dbody" },
+          h("div", { class: "meta", style: { lineHeight: 1.5 }, text: "這是登入和好友搜尋用的名稱,可以隨時修改,只要沒有人用就行。等級、段位、好友都會保留。" }),
+          inp, err, h("button", { class: "primary", text: "儲存", style: { marginTop: "10px", width: "100%" }, onclick: go })))));
+      setTimeout(() => { inp.focus(); inp.select(); }, 50);
+    }
+    async function fillGoogleLine(box, opts) {   // 個人資訊 / 設定裡的 Google 綁定狀態 (opts.beforeDialog: 要跳出設密碼視窗前先收掉自己的視窗;opts.after: 設完密碼後做什麼)
+      if (!(await gsiLoad())) return;
+      let me = {}; try { me = await (await fetch("/api/me?tok=" + encodeURIComponent(TOK))).json(); } catch (e) { return; }
+      box.textContent = "";
+      if (me.google) {
+        box.append(h("span", { style: { flex: 1 }, text: "Google 帳號: 已綁定 " + me.google.email }));
+        box.append(h("button", { text: "解除綁定", onclick: async () => {
+          if (me.google.only) { if (opts && opts.beforeDialog) opts.beforeDialog(); showUnbindDialog(opts && opts.after); return; }   // 只能用 Google 登入的帳號: 先設一組密碼才能解除
+          const r = await api("/api/google_unbind", {}); if (r.ok) { toast("已解除 Google 綁定", "ok"); fillGoogleLine(box, opts); } else toast(r.error || "失敗");
+        } }));
+      } else {
+        const slot = h("span"); box.append(h("span", { style: { flex: 1 }, text: "Google 帳號: 尚未綁定" }), slot);
+        await gsiButton(slot, async c => { const r = await api("/api/google_bind", { credential: c }); if (r.ok) { toast("已綁定 Google 帳號", "ok"); fillGoogleLine(box, opts); } else toast(r.error || "綁定失敗"); }, "signin_with");
+      }
+    }
+    function showAuth(msg) {
+      $("#auth").classList.add("on"); $("#authmsg").textContent = msg || "";
+      gsiButton($("#gbtn"), c => googleAuth(c, ""), "continue_with").then(ok => { GOK = ok; if (ok && AUTH_MODE !== "g") $("#gwrap").style.display = "flex"; });
+    }
     async function submitAuth() {
+      if (AUTH_MODE === "g") { const nm = $("#auser").value.trim(); if (!nm) { $("#aerr").textContent = "請輸入使用者名稱"; return; } return googleAuth(GCRED, nm); }
       const user = $("#auser").value.trim(), pw = $("#apw").value;
       if (AUTH_MODE === "reg") { if (!pw) { $("#aerr").textContent = "密碼不能留空"; return; } if (pw.length < 8) { $("#aerr").textContent = "密碼至少要 8 個字元"; return; } }
       const r = await (await fetch(AUTH_MODE === "reg" ? "/api/register" : "/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user, pw, tok: TOK }) })).json();
       if (!r.ok) { $("#aerr").textContent = r.error || "失敗"; return; }
       if (AUTH_MODE === "reg" && r.default_pw) alert("註冊成功!\n你使用的是預設密碼 12345,請登入後到「個人資訊」修改密碼。");
-      try { if (r.via_uid) sessionStorage.setItem("sgs_via_uid", r.user); } catch (e) { }   // 用 UID 登入的: 進去後提醒改用帳號
-      try { localStorage.setItem("sgs_tok", r.tok); localStorage.removeItem("sgs_theme"); localStorage.setItem("nick", r.user.slice(0, 10)); } catch (e) { }
-      const u = new URL(location.href); u.searchParams.delete("tok"); history.replaceState(null, "", u); location.reload();
+      authDone(r);
     }
     $("#aLogin").onclick = () => setAuthMode("login"); $("#aReg").onclick = () => setAuthMode("reg");
     $("#asubmit").onclick = submitAuth;

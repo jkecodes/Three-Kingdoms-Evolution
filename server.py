@@ -648,6 +648,116 @@ class Accounts:
             return {"ok": False, "error": "帳號 / UID 或密碼不正確"}
         return {"ok": True, "tok": self.new_session(a["uuid"]), "user": a["user"], "default_pw": bool(a["pw"].get("d")), "via_uid": via_uid}
 
+    # ---------- Google 登入 / 綁定 (Google Identity Services 的 ID token,由 Google 的 tokeninfo 驗證) ----------
+    def _gfind(self, sub):
+        return next((k for k, a in list(self.d.items()) if (a.get("google") or {}).get("sub") == sub), None)
+
+    def google_login(self, credential, user=None, adopt_tok=None, ip=""):
+        """Google 登入: 已綁定的帳號直接登入;還沒綁的回 need_name,讓玩家取一個使用者名稱後註冊新帳號 (沒有密碼,只能用 Google 登入)。"""
+        if not GOOGLE_CLIENT_ID:
+            return {"ok": False, "error": "伺服器尚未開放 Google 登入"}
+        if self._blocked("g:" + ip, 20):
+            return {"ok": False, "error": "嘗試次數太多,請 5 分鐘後再試"}
+        info = google_verify(credential)
+        if not info:
+            self.fails.setdefault("g:" + ip, []).append(time.time())
+            return {"ok": False, "error": "Google 驗證失敗,請再試一次"}
+        sub = info["sub"]
+        with self.lock:
+            k = self._gfind(sub)
+        if k:
+            a = self.d[k]
+            return {"ok": True, "tok": self.new_session(a["uuid"]), "user": a["user"], "google": True}
+        user = (user or "").strip()
+        if not user:   # 第一次用這個 Google 帳號: 請玩家取名 (建議名稱取自 Google 顯示名稱,去掉不合規的字元)
+            sug = re.sub(r"[^A-Za-z0-9_一-鿿぀-ヿ]", "", str(info.get("name") or ""))[:10]
+            return {"ok": True, "need_name": True, "suggest": sug if self.NAME_RE.match(sug) else "", "email": info.get("email", "")}
+        if not self.NAME_RE.match(user):
+            return {"ok": False, "need_name": True, "error": "使用者名稱 2~10 字,只能用中英文、數字、底線"}
+        import uuid as _uuid, secrets
+        now = time.time()
+        with self.lock:
+            L = [t for t in self.fails.get("reg:" + ip, []) if now - t < 3600]
+            if len(L) >= 5:
+                return {"ok": False, "need_name": True, "error": "這個網路最近註冊太多帳號了,請稍後再試"}
+            if len(self.d) >= MAX_ACCOUNTS:
+                return {"ok": False, "error": "帳號數量已達上限"}
+            if user.lower() in self.d:
+                return {"ok": False, "need_name": True, "error": "這個名稱已被使用"}
+            if self._gfind(sub):   # 兩個請求同時進來: 後到的當作登入
+                return {"ok": False, "error": "請再按一次 Google 登入"}
+            u = adopt_tok if (adopt_tok and adopt_tok in PROFILES.d and adopt_tok not in self.uuids) else str(_uuid.uuid4())
+            L.append(now)
+            self.fails["reg:" + ip] = L
+            self.d[user.lower()] = {"user": user, "uuid": u, "created": int(now), "pw": self._mk(secrets.token_urlsafe(24)), "gonly": True,
+                                    "google": {"sub": sub, "email": info.get("email", "")}}
+            self.uuids[u] = user.lower()
+            self._save()
+        PROFILES.get(u)
+        return {"ok": True, "tok": self.new_session(u), "user": user, "uid": PROFILES.uid(u), "google": True, "new": True}
+
+    def google_bind(self, tok, credential, ip=""):
+        """已登入的帳號綁定 Google (之後可以用 Google 登入同一個帳號)。一個 Google 帳號只能綁一個遊戲帳號。"""
+        k = self.uuids.get(tok)
+        if not k:
+            return {"ok": False, "error": "請先登入"}
+        if not GOOGLE_CLIENT_ID:
+            return {"ok": False, "error": "伺服器尚未開放 Google 登入"}
+        if self._blocked("g:" + ip, 20):
+            return {"ok": False, "error": "嘗試次數太多,請 5 分鐘後再試"}
+        info = google_verify(credential)
+        if not info:
+            self.fails.setdefault("g:" + ip, []).append(time.time())
+            return {"ok": False, "error": "Google 驗證失敗,請再試一次"}
+        with self.lock:
+            other = self._gfind(info["sub"])
+            if other and other != k:
+                return {"ok": False, "error": "這個 Google 帳號已經綁定到別的遊戲帳號了"}
+            self.d[k]["google"] = {"sub": info["sub"], "email": info.get("email", "")}
+            self._save()
+        return {"ok": True, "email": info.get("email", "")}
+
+    def google_unbind(self, tok, new_pw=None):
+        """解除 Google 綁定。只能用 Google 登入的帳號 (沒有密碼) 要在這時設定一組密碼,不然解除後就登不進去了。"""
+        k = self.uuids.get(tok)
+        if not k:
+            return {"ok": False, "error": "請先登入"}
+        with self.lock:
+            a = self.d[k]
+            if a.get("gonly"):
+                new_pw = new_pw or ""
+                if not (MIN_PW <= len(new_pw) <= MAX_PW):
+                    return {"ok": False, "error": f"請設定密碼 (長度要 {MIN_PW}~{MAX_PW} 個字元)"}
+                if new_pw == DEFAULT_PW:
+                    return {"ok": False, "error": "不能使用預設密碼"}
+                a["pw"] = self._mk(new_pw)
+                a.pop("gonly", None)
+            a.pop("google", None)
+            self._save()
+        return {"ok": True}
+
+    def rename(self, tok, new):
+        """玩家自己改使用者名稱 (隨時可改,只要沒有人用)。好友 / 備註 / 私訊跟著搬;玩家檔案是用 uuid 當鍵,等級 / 段位不受影響。"""
+        k = self.uuids.get(tok)
+        if not k:
+            return {"ok": False, "error": "請先登入"}
+        if self._blocked("ren:" + tok, 8):
+            return {"ok": False, "error": "改名太頻繁了,請 5 分鐘後再試"}
+        self.fails.setdefault("ren:" + tok, []).append(time.time())
+        nk, err = devconsole._rename(globals(), k, self.d[k], tok, new, backup=False)
+        if err:
+            return {"ok": False, "error": err}
+        return {"ok": True, "user": self.d[nk]["user"]}
+
+    def google_info(self, tok):
+        k = self.uuids.get(tok)
+        g = (self.d[k].get("google") if k else None) or None
+        if not g:
+            return None
+        em = g.get("email", "")
+        name, _, dom = em.partition("@")
+        return {"email": (name[:2] + "***@" + dom) if dom else "", "only": bool(self.d[k].get("gonly"))}
+
     def _save(self):
         try:
             tmp = self.PATH + ".tmp"
@@ -665,6 +775,42 @@ import social
 DEFAULT_PW = "12345"
 MIN_PW, MAX_PW = 8, 64
 MAX_ACCOUNTS = 2000
+
+
+def _google_client_id():
+    """Google OAuth 用戶端 ID (公開資訊,不是密鑰)。環境變數 SGS_GOOGLE_CLIENT_ID,或同資料夾的 google_client_id.txt;沒設定就不顯示 Google 登入。"""
+    v = os.environ.get("SGS_GOOGLE_CLIENT_ID", "").strip()
+    if not v:
+        try:
+            v = open(os.path.join(HERE, "google_client_id.txt"), encoding="utf-8").read().strip()
+        except OSError:
+            v = ""
+    return v if re.fullmatch(r"[A-Za-z0-9._-]{10,200}\.apps\.googleusercontent\.com", v) else ""
+
+
+GOOGLE_CLIENT_ID = _google_client_id()
+
+
+def google_verify(credential):
+    """請 Google 驗證 ID token (簽章 / 有效期限),再檢查是給這個遊戲用的 (aud)、發行者、Email 已驗證。回傳 {sub, email, name} 或 None。"""
+    if not GOOGLE_CLIENT_ID or not isinstance(credential, str) or not (20 <= len(credential) <= 4000) or not re.fullmatch(r"[A-Za-z0-9._-]+", credential):
+        return None
+    try:
+        import urllib.request, urllib.parse
+        with urllib.request.urlopen("https://oauth2.googleapis.com/tokeninfo?" + urllib.parse.urlencode({"id_token": credential}), timeout=6) as r:
+            t = json.loads(r.read(20000).decode("utf-8"))
+    except Exception:
+        return None
+    if t.get("aud") != GOOGLE_CLIENT_ID or t.get("iss") not in ("accounts.google.com", "https://accounts.google.com"):
+        return None
+    if str(t.get("email_verified")).lower() != "true" or not t.get("sub"):
+        return None
+    try:
+        if int(t.get("exp", 0)) < time.time():
+            return None
+    except (TypeError, ValueError):
+        return None
+    return {"sub": str(t["sub"]), "email": str(t.get("email") or "")[:120], "name": str(t.get("name") or "")[:60]}
 MAX_BODY = 400_000   # 請求本文上限 (頭像 base64 約 160KB)
 ACCOUNTS = Accounts()
 SOCIAL = social.Social(os.path.join(DATA, "social.json"), ACCOUNTS)
@@ -737,7 +883,7 @@ def leaderboard(me=""):
         rows.append({"name": rk.get(k) or acc["user"], "acc": acc["user"].lower(), "me": t == me, "lv": PROFILES.rank_tag(p), "pres": p.get("pres", 0), "rp": p.get("rp", 0), "rp_next": PROFILES.rank(p.get("rp", 0))[3], "xp": p["xp"],
                      "games": p.get("rgames", 0), "wins": p.get("rwins", 0), "playtime": p.get("playtime", 0), "avatar": PROFILES.avatar_url(t), "style": PROFILES.style(t), "dev": PROFILES.dev(t)})
     return {"rows": rows}
-OPEN_API = {"/api/about", "/api/rooms", "/api/cardcat", "/api/lessons", "/api/cosmetics", "/api/i18n", "/api/roster", "/api/me", "/api/login", "/api/register"}
+OPEN_API = {"/api/about", "/api/rooms", "/api/cardcat", "/api/lessons", "/api/cosmetics", "/api/i18n", "/api/roster", "/api/me", "/api/login", "/api/register", "/api/google"}
 
 
 class AbortGame(Exception):
@@ -2099,7 +2245,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == "/api/me":
                 t = q["tok"][0]
-                return self._send(200, {"ok": ACCOUNTS.is_account(t), "user": ACCOUNTS.username(t), "kicked": raw in ACCOUNTS.kicked, "default_pw": ACCOUNTS.default_pw(t)})
+                return self._send(200, {"ok": ACCOUNTS.is_account(t), "user": ACCOUNTS.username(t), "kicked": raw in ACCOUNTS.kicked, "default_pw": ACCOUNTS.default_pw(t), "google": ACCOUNTS.google_info(t)})
             if path.startswith("/api/") and path not in OPEN_API and not ACCOUNTS.is_account(q["tok"][0]):
                 return self._send(200, {"auth": False, "ready": False, "kicked": raw in ACCOUNTS.kicked})
             if path.startswith("/avatar/"):
@@ -2272,7 +2418,7 @@ class Handler(BaseHTTPRequestHandler):
                     log = open(os.path.join(HERE, "CHANGELOG.md"), encoding="utf-8").read()
                 except OSError:
                     log = ""
-                return self._send(200, {"version": VERSION, "repo": REPO, "changelog": log, "beta": BETA, "behind": BEHIND[0]})
+                return self._send(200, {"version": VERSION, "repo": REPO, "changelog": log, "beta": BETA, "behind": BEHIND[0], "google_client_id": GOOGLE_CLIENT_ID})
             if path.startswith("/thumb/char/"):
                 nm = path[len("/thumb/char/"):]
                 return self._file(make_thumb(nm, q.get("art", [""])[0] == "old"), "max-age=86400" if nm == "無名" else None)   # 無名的圖是 SVG,預設不快取: 牌桌每次重畫都重抓會一直閃
@@ -2352,15 +2498,23 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, {"error": "bad json"})
         path = urlparse(self.path).path
         raw = data.get("tok")
-        if path != "/api/register":
+        if path not in ("/api/register", "/api/google"):
             data["tok"] = ACCOUNTS.resolve(raw)
         try:
             if path == "/api/register":
                 return self._send(200, ACCOUNTS.register(data.get("user"), data.get("pw"), data.get("tok"), self._ip()))
             if path == "/api/login":
                 return self._send(200, ACCOUNTS.login(data.get("user"), data.get("pw"), self._ip()))
+            if path == "/api/google":   # tok 這裡是瀏覽器原本的訪客檔案 (沿用等級),不是登入階段碼
+                return self._send(200, ACCOUNTS.google_login(data.get("credential"), data.get("user"), data.get("tok"), self._ip()))
             if path.startswith("/api/") and path not in OPEN_API and not ACCOUNTS.is_account(data.get("tok")):
                 return self._send(200, {"ok": False, "auth": False, "kicked": raw in ACCOUNTS.kicked, "error": "請先登入"})
+            if path == "/api/google_bind":
+                return self._send(200, ACCOUNTS.google_bind(data.get("tok"), data.get("credential"), self._ip()))
+            if path == "/api/google_unbind":
+                return self._send(200, ACCOUNTS.google_unbind(data.get("tok"), data.get("pw")))
+            if path == "/api/rename":
+                return self._send(200, ACCOUNTS.rename(data.get("tok"), data.get("name")))
             if path == "/api/change_pw":
                 return self._send(200, ACCOUNTS.change_pw(data.get("tok"), data.get("old"), data.get("new")))
             if path == "/api/ach_ack":
