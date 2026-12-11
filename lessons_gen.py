@@ -73,6 +73,11 @@ def _checklist(m, L, name, items):
                           dict(hand=["殺", "殺", "閃"], equip=["麒麟弓"], plan=[("殺", 0)], resp=["閃"], hp=4, maxhp=4),
                           dict(hand=[c for c, _ in p2], plan=p2, hp=4, maxhp=4),
                           dict(hand=["諸葛連弩", "藤甲", "閃", "閃"], plan=[("諸葛連弩", None), ("藤甲", None)], hp=4, maxhp=4)])
+    if name == "郭嘉":   # 要看到別人放裝備,還要被樂不思蜀 (判定時拿走判定牌)
+        L["players"][2] = dict(hand=["諸葛連弩", "藤甲", "樂"], plan=[("諸葛連弩", None), ("藤甲", None), ("樂", 0)], hp=4, maxhp=4)
+        L["players"][3] = dict(hand=["閃", "閃"], hp=4, maxhp=4)
+    if name == "孫堅":   # 要「對他一個人」出的錦囊才算 (南蠻這種全體錦囊不算): P2 用過河拆橋
+        L["players"][2] = dict(hand=["過"], plan=[("過", 0)], hp=4, maxhp=4)
     if name == "孟獲":   # 體力上限 = 手牌數 + 1: 手牌少一點,體力才不會誇張
         L["players"][0] = dict(hand=["殺", "決", "順", "過"], hp=4, maxhp=5)
     if name == "張角":   # 要有血可以回: 開局先少 2 滴血
@@ -152,8 +157,6 @@ def build_generals(m, roster_data, untagged):
             hint = "按「結束出牌」,對手 P2 會使用錦囊牌,看「" + name + "」的技能怎麼發動"
         elif name in BORROW:
             hint = ("選一位吳勢力的對手 (孫權 / 周瑜 / 黃蓋) 複製他的技能" if name == "韓當" else "選一位對手 (關羽 / 張飛 / 趙雲) 複製他的技能") + ",然後試著用用看"
-        elif name == "丁奉":   # 要有人真的受傷: 對手手上不留閃,殺才打得中
-            L["players"][1] = dict(hand=["桃", "桃"], hp=4, maxhp=4)
         elif name in REACT_SHAN:
             hint = "對 P1 出殺,他會出閃,看「" + name + "」的技能怎麼發動"
         if name == "陳群":
